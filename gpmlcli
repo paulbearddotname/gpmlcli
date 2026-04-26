@@ -180,7 +180,7 @@ get-all-media ()
             --url-query "page=${PAGE:?}" \
             -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0')
         PAGES=$(jq ._pages.total_pages -r <<<"${SEARCH_RESPONSE:?}")
-        jq '._embedded.media[] | [ .id, .captured_at, .file_size, .content_title, .ready_to_view ] | map(if . == "" or . == null then "-" else . end) | @tsv' -r <<<"${SEARCH_RESPONSE:?}"
+        jq '._embedded.media[] | [ .id, .captured_at, .file_size, .content_title, if .gopro_media then "GoPro" else "Other" end, .ready_to_view ] | map(if . == "" or . == null then "-" else . end) | @tsv' -r <<<"${SEARCH_RESPONSE:?}"
     done |
     sort -t $'\t' -k 4,4
 }
@@ -196,7 +196,7 @@ get-media ()
             -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0')
         PAGES=$(jq ._pages.total_pages -r <<<"${SEARCH_RESPONSE:?}")
         MEDIA=$(jq --arg NAME "${NAME?}" '._embedded.media[] | select(.content_title == $NAME)' <<<"${SEARCH_RESPONSE:?}")
-        jq '[ .id, .captured_at, .file_size, .content_title, .ready_to_view ] | map(if . == "" or . == null then "-" else . end) | @tsv' -r <<<"${MEDIA?}"
+        jq '[ .id, .captured_at, .file_size, .content_title, if .gopro_media then "GoPro" else "Other" end, .ready_to_view ] | map(if . == "" or . == null then "-" else . end) | @tsv' -r <<<"${MEDIA?}"
         if [[ "${NAME?}" && "${MEDIA?}" ]]
         then
             break
@@ -229,7 +229,7 @@ gpmlcli-list ()
     fi
 
     get-all-media |
-    cut -d $'\t' -f 2,3,4,5 |
+    cut -d $'\t' -f 2,3,4,5,6 |
     if [[ "${COLUMN:?}" -eq 0 ]]
     then
         column -s $'\t' -t
