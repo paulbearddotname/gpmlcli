@@ -584,7 +584,7 @@ gpmlcli-download-internal ()
 
     REMOTE_URL=$(curl "${API_CURL_ARGS[@]}" --variable "REMOTE_ID=${REMOTE_ID:?}" --expand-url "${API_BASE_URL:?}/media/{{REMOTE_ID:url}}/download" \
             -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0' |
-        jq '._embedded.variations[] | select(.label == "source") | [.url] | @tsv' -r | head -n 1)
+        jq '._embedded.variations[] | first(select(.label == "source" or .label == "baked_source")) | [.url] | @tsv' -r)
     if [[ ! "${REMOTE_URL?}" ]]
     then
         if [[ "${VERBOSE:?}" -eq 0 ]]
