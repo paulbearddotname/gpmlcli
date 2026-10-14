@@ -143,13 +143,11 @@ gpmlcli-login ()
         -H 'Accept: application/vnd.gopro.jk.oauth-identity+json; version=2.0.0' \
         --data-binary "${LOGIN_REQUEST:?}")
 
-    if TOKEN_TYPE=$(jq .token_type -r <<<"${LOGIN_RESPONSE:?}") &&
-        [[ "${TOKEN_TYPE?}" == bearer ]] &&
-        ACCESS_TOKEN=$(jq .access_token -r <<<"${LOGIN_RESPONSE:?}") &&
+    if ACCESS_TOKEN=$(jq .access_token -r <<<"${LOGIN_RESPONSE:?}") &&
         [[ "${ACCESS_TOKEN?}" ]]
     then
-        echo "Authorization: Bearer ${ACCESS_TOKEN:?}" >"${DATA_DIR:?}"/headers.txt
-    fi
+        echo "Authorization: Bearer ${ACCESS_TOKEN:?}"
+    fi >"${DATA_DIR:?}"/headers.txt
 }
 
 gpmlcli-logout ()
