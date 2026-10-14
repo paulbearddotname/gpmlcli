@@ -9,7 +9,7 @@
 ## Help
 
     $ gpmlcli -h
-    gpmlcli version 1.3.0
+    gpmlcli version 1.3.1
     Copyright (c) 2026 Paul Beard.
     Website: paulbeard.name
 
