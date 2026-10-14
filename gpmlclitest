@@ -96,7 +96,7 @@ Usage: gpmlcli [-h] COMMAND
 Commands:
  login EMAIL PASSWORD
  logout
- list [-c]
+ list [-t] [-c]
  find [-c] SRC...
  rename FROM TO
  delete NAME
@@ -105,6 +105,7 @@ Commands:
 
 Options:
  -h show this help
+ -t sort by captured at timestamp
  -c format columns
  -v verbose
  -P parallel
