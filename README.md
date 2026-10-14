@@ -9,8 +9,8 @@
 ## Help
 
     $ gpmlcli -h
-    gpmlcli version 1.1.0
-    Copyright (c) 2025 Paul Beard.
+    gpmlcli version 1.3.0
+    Copyright (c) 2026 Paul Beard.
     Website: paulbeard.name
 
     gpmlcli is a tool for uploading, and downloading GoPro videos to, and from the GoPro Media Library.
