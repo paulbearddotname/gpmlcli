@@ -38,7 +38,7 @@ Usage: gpmlcli [-h] COMMAND
 Commands:
  login EMAIL PASSWORD
  logout
- list [-c]
+ list [-t] [-c]
  find [-c] SRC...
  rename FROM TO
  delete NAME
@@ -47,6 +47,7 @@ Commands:
 
 Options:
  -h show this help
+ -t sort by captured at timestamp
  -c format columns
  -v verbose
  -P parallel
@@ -204,10 +205,14 @@ get-media ()
 
 gpmlcli-list ()
 {
+    SORT=
     COLUMN=1
-    while getopts hc OPT
+    while getopts htc OPT
     do
         case "${OPT:?}" in
+            t)
+                SORT=t
+                ;;
             c)
                 COLUMN=0
                 ;;
@@ -228,6 +233,14 @@ gpmlcli-list ()
 
     get-all-media |
     cut -d $'\t' -f 2,3,4,5,6 |
+    case "${SORT?}" in
+        t)
+            sort -t $'\t' -k 1,1 -k 3,3
+            ;;
+        *)
+            cat
+            ;;
+    esac |
     if [[ "${COLUMN:?}" -eq 0 ]]
     then
         column -s $'\t' -t
