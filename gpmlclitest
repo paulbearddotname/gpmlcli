@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 set -e
 
@@ -85,7 +85,7 @@ cd -- "$(dirname -- "$0")"
 rm -rf gpmlclitest.tmp
 mkdir gpmlclitest.tmp
 
-USAGE='gpmlcli version 1.3.1
+USAGE='gpmlcli version 1.3.2
 Copyright (c) 2026 Paul Beard.
 Website: paulbeard.name
 
@@ -104,12 +104,18 @@ Commands:
  download [-v] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
 
 Options:
- -h show this help
- -t sort by captured at timestamp
- -c format columns
- -v verbose
- -P parallel
- -C change directory
+ -h                   show this help
+ -t                   sort by captured at timestamp
+ -c                   format columns
+ -v                   verbose
+ -P PARALLEL          parallel
+ -C CHANGE_DIRECTORY  change directory
+ EMAIL                account email address
+ PASSWORD             account password
+ SRC                  file or directory to upload or find
+ FROM                 current video name
+ TO                   new video name
+ NAME                 video name
 
 Examples:
   Upload all missing videos from Downloads directory. Four at a time.

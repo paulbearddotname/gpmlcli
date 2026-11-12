@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # Copyright (c) 2026 Paul Beard. All rights reserved.
 #
@@ -23,11 +23,14 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
+# Exit on the first failing command
 set -e
+# Fail a pipeline if any stage fails, not just the last one
+set -o pipefail
 
 usage ()
 {
-    echo "gpmlcli version 1.3.1
+    echo "gpmlcli version 1.3.2
 Copyright (c) 2026 Paul Beard.
 Website: paulbeard.name
 
@@ -46,12 +49,18 @@ Commands:
  download [-v] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
 
 Options:
- -h show this help
- -t sort by captured at timestamp
- -c format columns
- -v verbose
- -P parallel
- -C change directory
+ -h                   show this help
+ -t                   sort by captured at timestamp
+ -c                   format columns
+ -v                   verbose
+ -P PARALLEL          parallel
+ -C CHANGE_DIRECTORY  change directory
+ EMAIL                account email address
+ PASSWORD             account password
+ SRC                  file or directory to upload or find
+ FROM                 current video name
+ TO                   new video name
+ NAME                 video name
 
 Examples:
   Upload all missing videos from Downloads directory. Four at a time.
@@ -66,9 +75,13 @@ Examples:
 
 while getopts h OPT
 do
-    usage
-    [[ $OPT == h ]]
-    exit
+    case "${OPT?}" in
+        *)
+            usage
+            [[ "${OPT?}" == h ]]
+            exit
+            ;;
+    esac
 done
 shift $((OPTIND-1))
 OPTIND=1
@@ -86,11 +99,10 @@ TIMEOUT_SECONDS=60
 API_BASE_URL=https://api.gopro.com
 API_CURL_ARGS=(-m "${TIMEOUT_SECONDS:?}" -s -S --fail-with-body -c "${DATA_DIR:?}"/cookies.tsv -b "${DATA_DIR:?}"/cookies.tsv -H @"${DATA_DIR:?}"/headers.txt)
 
-if perl -MFile::Find -e '' 2>/dev/null # Check for perl and the File::Find perl module
+if perl -MFile::Find -e '' 2>/dev/null # Fast find with perl
 then
     findw ()
     {
-        # Fast find
         perl -MFile::Find -e 'use warnings "File::Find";foreach(@ARGV){File::Find::find({wanted=>sub{(($dev,$ino,$mode,$nlink,$uid,$gid,$rdev,$size,$atime,$mtime)=lstat($_))&&(-f _)&&printf"%s\t%s\t%s\n",$size,$mtime,$_;},no_chdir=>1},$_);}' -- "$@"
     }
 elif find . -quit -printf '' 2>/dev/null # GNU find
@@ -105,23 +117,39 @@ then
     {
         gfind -- "$@" -type f -printf '%s\t%Ts\t%p\n'
     }
-else # BSD stat
+else # Slow find, BSD stat
     findw ()
     {
-        # Slow find
         find -- "$@" -type f -exec stat -f '%z%t%m%t%N' {} +
     }
 fi
 
+time-offset ()
+{
+    date -Iseconds | sed -E 's/^[0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+//'
+}
+
+# Remote records
+ID_C=1 CAPTURED_AT_C=2 SIZE_C=3 NAME_C=4 TYPE_C=5 READY_C=6
+# Local records
+LOCAL_SIZE_C=1 LOCAL_MTIME_C=2 LOCAL_NAME_C=3 LOCAL_PATH_C=4
+
 gpmlcli-login ()
 {
+    local OPT EMAIL PASSWORD LOGIN_REQUEST LOGIN_RESPONSE ACCESS_TOKEN
+
     while getopts h OPT
     do
-        usage
-        [[ $OPT == h ]]
-        return
+        case "${OPT?}" in
+            *)
+                usage
+                [[ "${OPT?}" == h ]]
+                return
+                ;;
+        esac
     done
     shift $((OPTIND-1))
+    OPTIND=1
 
     if [[ $# -ne 2 ]]
     then
@@ -131,6 +159,11 @@ gpmlcli-login ()
 
     EMAIL=$1
     PASSWORD=$2
+    if [[ ! "${EMAIL?}" || ! "${PASSWORD?}" ]]
+    then
+        usage
+        return 1
+    fi
 
     LOGIN_REQUEST=$(jq --arg EMAIL "${EMAIL:?}" --arg PASSWORD "${PASSWORD:?}" \
         '.username = $EMAIL | .password = $PASSWORD' <<<'{"client_id":"59f615e2be4b78f66e072781fe19ea712963e5438961245bb4402691afc69ddb","client_secret":"d096534810b3ef5c7c1bcd299cff4c2cea4ad8f231bd7e84fb1d8a03d1c486ea","grant_type":"password","scope":"public me upload live winter_alpha media_library_beta oauth2:merge"}')
@@ -139,27 +172,36 @@ gpmlcli-login ()
     touch -- "${DATA_DIR:?}"/cookies.tsv
     touch -- "${DATA_DIR:?}"/headers.txt
 
-    LOGIN_RESPONSE=$(curl "${API_CURL_ARGS[@]}" -X POST "${API_BASE_URL:?}/v1/oauth2/token" \
-        -H 'Content-Type: application/json' \
-        -H 'Accept: application/vnd.gopro.jk.oauth-identity+json; version=2.0.0' \
-        --data-binary "${LOGIN_REQUEST:?}")
-
-    if ACCESS_TOKEN=$(jq .access_token -r <<<"${LOGIN_RESPONSE:?}") &&
-        [[ "${ACCESS_TOKEN?}" ]]
+    if ! LOGIN_RESPONSE=$(curl "${API_CURL_ARGS[@]}" -X POST "${API_BASE_URL:?}/v1/oauth2/token" \
+            -H 'Content-Type: application/json' \
+            -H 'Accept: application/vnd.gopro.jk.oauth-identity+json; version=2.0.0' \
+            --data-binary "${LOGIN_REQUEST:?}") ||
+        ! ACCESS_TOKEN=$(jq '.access_token' -r <<<"${LOGIN_RESPONSE:?}") ||
+        [[ ! "${ACCESS_TOKEN?}" ]]
     then
-        echo "Authorization: Bearer ${ACCESS_TOKEN:?}"
-    fi >"${DATA_DIR:?}"/headers.txt
+        echo 'Login failed.' >&2
+        return 1
+    fi
+
+    echo "Authorization: Bearer ${ACCESS_TOKEN:?}" >"${DATA_DIR:?}/headers.txt"
 }
 
 gpmlcli-logout ()
 {
+    local OPT
+
     while getopts h OPT
     do
-        usage
-        [[ $OPT == h ]]
-        return
+        case "${OPT?}" in
+            *)
+                usage
+                [[ "${OPT?}" == h ]]
+                return
+                ;;
+        esac
     done
     shift $((OPTIND-1))
+    OPTIND=1
 
     if [[ $# -ne 0 ]]
     then
@@ -172,6 +214,8 @@ gpmlcli-logout ()
 
 get-all-media ()
 {
+    local PAGES PAGE SEARCH_RESPONSE
+
     PAGES=1
     for ((PAGE=1; PAGE <= PAGES; PAGE++))
     do
@@ -179,13 +223,18 @@ get-all-media ()
             --url-query "page=${PAGE:?}" \
             -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0')
         PAGES=$(jq ._pages.total_pages -r <<<"${SEARCH_RESPONSE:?}")
+
+        # JSON -> id, captured_at, file_size, name, type, ready_to_view
         jq '._embedded.media[] | [ .id, .captured_at, .file_size, ([.content_title, .filename, .id] | first(.[] | select(. != null and . != ""))), if .gopro_media then "GoPro" else "Other" end, .ready_to_view ] | map(if . == "" or . == null then "-" else . end) | @tsv' -r <<<"${SEARCH_RESPONSE:?}"
     done |
-    sort -t $'\t' -k 4,4
+
+    sort -t $'\t' -k "${NAME_C:?},${NAME_C:?}"
 }
 
 get-media ()
 {
+    local NAME PAGES PAGE SEARCH_RESPONSE MEDIA
+
     NAME=$1
     PAGES=1
     for ((PAGE=1; PAGE <= PAGES; PAGE++))
@@ -195,6 +244,8 @@ get-media ()
             -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0')
         PAGES=$(jq ._pages.total_pages -r <<<"${SEARCH_RESPONSE:?}")
         MEDIA=$(jq --arg NAME "${NAME?}" '._embedded.media[] | select(([.content_title, .filename, .id] | first(.[] | select(. != null and . != ""))) == $NAME)' <<<"${SEARCH_RESPONSE:?}")
+
+        # JSON -> id, captured_at, file_size, name, type, ready_to_view
         jq '[ .id, .captured_at, .file_size, ([.content_title, .filename, .id] | first(.[] | select(. != null and . != ""))), if .gopro_media then "GoPro" else "Other" end, .ready_to_view ] | map(if . == "" or . == null then "-" else . end) | @tsv' -r <<<"${MEDIA?}"
         if [[ "${NAME?}" && "${MEDIA?}" ]]
         then
@@ -205,11 +256,13 @@ get-media ()
 
 gpmlcli-list ()
 {
+    local OPT SORT COLUMN
+
     SORT=
     COLUMN=1
     while getopts htc OPT
     do
-        case "${OPT:?}" in
+        case "${OPT?}" in
             t)
                 SORT=t
                 ;;
@@ -218,12 +271,13 @@ gpmlcli-list ()
                 ;;
             *)
                 usage
-                [[ $OPT == h ]]
+                [[ "${OPT?}" == h ]]
                 return
                 ;;
         esac
     done
     shift $((OPTIND-1))
+    OPTIND=1
 
     if [[ $# -gt 0 ]]
     then
@@ -232,15 +286,20 @@ gpmlcli-list ()
     fi
 
     get-all-media |
-    cut -d $'\t' -f 2,3,4,5,6 |
+
+    # Sort by captured at, then name
     case "${SORT?}" in
         t)
-            sort -t $'\t' -k 1,1 -k 3,3
+            sort -t $'\t' -k "${CAPTURED_AT_C:?},${CAPTURED_AT_C:?}" -k "${NAME_C:?},${NAME_C:?}"
             ;;
         *)
             cat
             ;;
     esac |
+
+    # id, captured_at, file_size, name, type, ready -> captured_at, file_size, name, type, ready
+    cut -d $'\t' -f "${CAPTURED_AT_C:?},${SIZE_C:?},${NAME_C:?},${TYPE_C:?},${READY_C:?}" |
+
     if [[ "${COLUMN:?}" -eq 0 ]]
     then
         column -s $'\t' -t
@@ -251,21 +310,24 @@ gpmlcli-list ()
 
 gpmlcli-find ()
 {
+    local OPT COLUMN SRC LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
+
     COLUMN=1
     while getopts hc OPT
     do
-        case "${OPT:?}" in
+        case "${OPT?}" in
             c)
                 COLUMN=0
                 ;;
             *)
                 usage
-                [[ $OPT == h ]]
+                [[ "${OPT?}" == h ]]
                 return
                 ;;
         esac
     done
     shift $((OPTIND-1))
+    OPTIND=1
 
     if [[ $# -lt 1 ]]
     then
@@ -273,9 +335,20 @@ gpmlcli-find ()
         return 1
     fi
 
+    for SRC in "$@"
+    do
+        if [[ ! "${SRC?}" ]]
+        then
+            usage
+            return 1
+        fi
+    done
+
     get-all-media |
     {
         findw "$@" |
+
+        # size, mtime, path -> size, mtime, name, path
         while IFS=$'\t' read -r LOCAL_SIZE LOCAL_MTIME LOCAL_PATH
         do
             LOCAL_NAME=$(basename -- "${LOCAL_PATH:?}")
@@ -287,9 +360,14 @@ gpmlcli-find ()
 
             echo "${LOCAL_SIZE:?}"$'\t'"${LOCAL_MTIME:?}"$'\t'"${LOCAL_NAME:?}"$'\t'"${LOCAL_PATH:?}"
         done |
-        sort -t $'\t' -k 3,3 -u |
-        join -t $'\t' -1 3 -2 4 -o 2.3,1.1,1.2,1.3,1.4 -a 1 -e - -- - /dev/fd/4
+
+        # One local file per name
+        sort -t $'\t' -k "${LOCAL_NAME_C:?},${LOCAL_NAME_C:?}" -u |
+
+        # Left outer join local on remote name -> remote size, local size, mtime, name, path
+        join -t $'\t' -1 "${LOCAL_NAME_C:?}" -2 "${NAME_C:?}" -o "2.${SIZE_C:?},1.${LOCAL_SIZE_C:?},1.${LOCAL_MTIME_C:?},1.${LOCAL_NAME_C:?},1.${LOCAL_PATH_C:?}" -a 1 -e - -- - /dev/fd/4
     } 4<&0 |
+
     if [[ "${COLUMN:?}" -eq 0 ]]
     then
         column -s $'\t' -t
@@ -300,13 +378,20 @@ gpmlcli-find ()
 
 gpmlcli-rename ()
 {
+    local OPT FROM_NAME TO_NAME REMOTE_ID REMOTE_NAME MEDIA_REQUEST TIME_OFFSET CAPTURED_AT
+
     while getopts h OPT
     do
-        usage
-        [[ $OPT == h ]]
-        return
+        case "${OPT?}" in
+            *)
+                usage
+                [[ "${OPT?}" == h ]]
+                return
+                ;;
+        esac
     done
     shift $((OPTIND-1))
+    OPTIND=1
 
     if [[ $# -ne 2 ]]
     then
@@ -316,15 +401,17 @@ gpmlcli-rename ()
 
     FROM_NAME=$1
     TO_NAME=$2
-
-    if [[ ! "${FROM_NAME:?}" || ! "${TO_NAME:?}" ]]
+    if [[ ! "${FROM_NAME?}" || ! "${TO_NAME?}" ]]
     then
         usage
         return 1
     fi
 
     get-media "${FROM_NAME:?}" |
-    cut -d $'\t' -f 1,4 |
+
+    # id, captured_at, file_size, name, type, ready -> id, name
+    cut -d $'\t' -f "${ID_C:?},${NAME_C:?}" |
+
     while IFS=$'\t' read -r REMOTE_ID REMOTE_NAME
     do
         if [[ "${REMOTE_NAME:?}" == "${FROM_NAME:?}" ]]
@@ -335,8 +422,8 @@ gpmlcli-rename ()
 
             if [[ "${TO_NAME:?}" == [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\ * ]]
             then
-                TIME_OFFSET=$(date -Iseconds | sed -E 's/^[0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+//')
-                CAPTURED_AT=${TO%% *}T00:00:00${TIME_OFFSET:?}
+                TIME_OFFSET=$(time-offset)
+                CAPTURED_AT=${TO_NAME%% *}T00:00:00${TIME_OFFSET:?}
                 MEDIA_REQUEST=$(jq --arg CAPTURED_AT "${CAPTURED_AT:?}" '.captured_at = $CAPTURED_AT' -r <<<"${MEDIA_REQUEST:?}")
             fi
 
@@ -353,13 +440,20 @@ gpmlcli-rename ()
 
 gpmlcli-delete ()
 {
+    local OPT NAME REMOTE_ID REMOTE_NAME
+
     while getopts h OPT
     do
-        usage
-        [[ $OPT == h ]]
-        return
+        case "${OPT?}" in
+            *)
+                usage
+                [[ "${OPT?}" == h ]]
+                return
+                ;;
+        esac
     done
     shift $((OPTIND-1))
+    OPTIND=1
 
     if [[ $# -ne 1 ]]
     then
@@ -368,9 +462,17 @@ gpmlcli-delete ()
     fi
 
     NAME=$1
+    if [[ ! "${NAME?}" ]]
+    then
+        usage
+        return 1
+    fi
 
     get-media "${NAME:?}" |
-    cut -d $'\t' -f 1,4 |
+
+    # id, captured_at, file_size, name, type, ready -> id, name
+    cut -d $'\t' -f "${ID_C:?},${NAME_C:?}" |
+
     while IFS=$'\t' read -r REMOTE_ID REMOTE_NAME
     do
         if [[ "${REMOTE_NAME:?}" == "${NAME:?}" ]]
@@ -387,21 +489,27 @@ gpmlcli-delete ()
 
 gpmlcli-upload-internal ()
 {
+    local OPT UPLOAD_CURL_ARGS LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH FILE_EXTENSION TIME_OFFSET CAPTURED_AT
+    local MEDIA_REQUEST MEDIA_RESPONSE MEDIUM_ID DERIVATIVES_REQUEST DERIVATIVES_RESPONSE DERIVATIVE_ID
+    local USER_UPLOADS_REQUEST USER_UPLOADS_RESPONSE USER_UPLOAD_ID PAGES PAGE USER_UPLOAD_RESPONSE
+    local METHOD URL UPLOAD_COMPLETED_AT USER_UPLOAD_REQUEST DERIVATIVE_REQUEST
+
     UPLOAD_CURL_ARGS=()
     while getopts hn OPT
     do
-        case "${OPT:?}" in
+        case "${OPT?}" in
             n)
                 UPLOAD_CURL_ARGS=(--no-progress-meter)
                 ;;
             *)
                 usage
-                [[ $OPT == h ]]
-                exit
+                [[ "${OPT?}" == h ]]
+                return
                 ;;
         esac
     done
     shift $((OPTIND-1))
+    OPTIND=1
 
     if [[ $# -ne 4 ]]
     then
@@ -417,7 +525,7 @@ gpmlcli-upload-internal ()
     echo "Uploading ${LOCAL_NAME:?}." >&2
 
     FILE_EXTENSION=${LOCAL_NAME##*.}
-    TIME_OFFSET=$(date -Iseconds | sed -E 's/^[0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+//')
+    TIME_OFFSET=$(time-offset)
 
     if [[ "${LOCAL_NAME:?}" == [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\ * ]]
     then
@@ -434,7 +542,7 @@ gpmlcli-upload-internal ()
         --data-binary "${MEDIA_REQUEST:?}")
     MEDIUM_ID=$(jq .id -r <<<"${MEDIA_RESPONSE:?}")
 
-    DERIVATIVES_REQUEST=$(jq --arg MEDIUM_ID "${MEDIUM_ID:?}" --arg FILE_EXTENSION "${FILE_EXTENSION:?}" --arg FILENAME "${LOCAL_NAME:?}" \
+    DERIVATIVES_REQUEST=$(jq --arg MEDIUM_ID "${MEDIUM_ID:?}" --arg FILE_EXTENSION "${FILE_EXTENSION:?}" \
         '.medium_id = $MEDIUM_ID | .file_extension = $FILE_EXTENSION' <<<'{"type":"Source","label":"Source","available":false,"item_count":1,"camera_positions":"default","on_public_profile":false}')
     DERIVATIVES_RESPONSE=$(curl "${API_CURL_ARGS[@]}" -X POST "${API_BASE_URL:?}/derivatives" \
         -H 'Content-Type: application/json' \
@@ -464,8 +572,11 @@ gpmlcli-upload-internal ()
             -H 'Content-Type: application/json' \
             -H 'Accept: application/vnd.gopro.jk.user-uploads+json; version=2.0.0')
         PAGES=$(jq ._pages.total_pages -r <<<"${USER_UPLOAD_RESPONSE:?}")
+
+        # JSON -> method, url
         jq '._embedded.authorizations[] | [ .method, .url ] | map(if . == "" or . == null then "-" else . end) | @tsv' -r <<<"${USER_UPLOAD_RESPONSE:?}"
     done |
+
     while IFS=$'\t' read -r METHOD URL
     do
         curl "${UPLOAD_CURL_ARGS[@]}" --connect-timeout "${TIMEOUT_SECONDS:?}" --retry 2 --retry-connrefused --fail-with-body -X "${METHOD:?}" "${URL:?}" -T "${LOCAL_PATH:?}"
@@ -498,11 +609,13 @@ gpmlcli-upload-internal ()
 
 gpmlcli-upload ()
 {
+    local OPT VERBOSE P SRC UPLOAD_INTERNAL_ARGS REMOTE_SIZE LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
+
     VERBOSE=1
     P=1
     while getopts hvP: OPT
     do
-        case "${OPT:?}" in
+        case "${OPT?}" in
             v)
                 VERBOSE=0
                 ;;
@@ -511,13 +624,28 @@ gpmlcli-upload ()
                 ;;
             *)
                 usage
-                [[ $OPT == h ]]
-                exit
+                [[ "${OPT?}" == h ]]
+                return
                 ;;
         esac
     done
     shift $((OPTIND-1))
     OPTIND=1
+
+    if [[ $# -lt 1 ]]
+    then
+        usage
+        return 1
+    fi
+
+    for SRC in "$@"
+    do
+        if [[ ! "${SRC?}" ]]
+        then
+            usage
+            return 1
+        fi
+    done
 
     UPLOAD_INTERNAL_ARGS=()
     if [[ "${P:?}" -ne 1 ]]
@@ -526,6 +654,8 @@ gpmlcli-upload ()
     fi
 
     gpmlcli-find "$@" |
+
+    # remote size, local size, mtime, name, path -> missing local records
     while IFS=$'\t' read -r REMOTE_SIZE LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
     do
         if [[ "${REMOTE_SIZE:?}" == - ]]
@@ -536,7 +666,10 @@ gpmlcli-upload ()
             echo "${LOCAL_NAME:?} already exists." >&2
         fi
     done |
+
+    # Tab and newline -> NUL
     tr '\t\n' '\0' |
+
     if command -v parallel >/dev/null
     then
         parallel --line-buffer --xargs -0 -r -L 4 -P "${P:?}" -- "$0" upload-internal "${UPLOAD_INTERNAL_ARGS[@]}" --
@@ -547,12 +680,14 @@ gpmlcli-upload ()
 
 gpmlcli-download-internal ()
 {
+    local OPT VERBOSE CHANGE_DIRECTORY DOWNLOAD_CURL_ARGS REMOTE_ID REMOTE_CAPTURED_AT REMOTE_NAME LOCAL_NAME REMOTE_URL
+
     VERBOSE=1
     CHANGE_DIRECTORY=.
     DOWNLOAD_CURL_ARGS=()
     while getopts hvC:n OPT
     do
-        case "${OPT:?}" in
+        case "${OPT?}" in
             v)
                 VERBOSE=0
                 ;;
@@ -564,12 +699,13 @@ gpmlcli-download-internal ()
                 ;;
             *)
                 usage
-                [[ $OPT == h ]]
-                exit
+                [[ "${OPT?}" == h ]]
+                return
                 ;;
         esac
     done
     shift $((OPTIND-1))
+    OPTIND=1
 
     if [[ $# -ne 3 ]]
     then
@@ -617,12 +753,14 @@ gpmlcli-download-internal ()
 
 gpmlcli-download ()
 {
+    local OPT VERBOSE P CHANGE_DIRECTORY ALL NAME DOWNLOAD_INTERNAL_ARGS REMOTE_ID REMOTE_CAPTURED_AT REMOTE_NAME
+
     VERBOSE=1
     P=1
     CHANGE_DIRECTORY=.
     while getopts hvP:C: OPT
     do
-        case "${OPT:?}" in
+        case "${OPT?}" in
             v)
                 VERBOSE=0
                 ;;
@@ -634,12 +772,13 @@ gpmlcli-download ()
                 ;;
             *)
                 usage
-                [[ $OPT == h ]]
-                exit
+                [[ "${OPT?}" == h ]]
+                return
                 ;;
         esac
     done
     shift $((OPTIND-1))
+    OPTIND=1
 
     ALL=1
     if [[ $# -lt 1 ]]
@@ -658,7 +797,11 @@ gpmlcli-download ()
     fi
 
     get-all-media |
-    cut -d $'\t' -f 1,2,4 |
+
+    # id, captured_at, file_size, name, type, ready -> id, captured_at, name
+    cut -d $'\t' -f "${ID_C:?},${CAPTURED_AT_C:?},${NAME_C:?}" |
+
+    # Every record, or only the named ones
     if [[ "${ALL:?}" -eq 0 ]]
     then
         cat
@@ -675,7 +818,10 @@ gpmlcli-download ()
             done
         done
     fi |
+
+    # Tab and newline -> NUL
     tr '\t\n' '\0' |
+
     if command -v parallel >/dev/null
     then
         parallel --line-buffer --xargs -0 -r -L 3 -P "${P:?}" -- "$0" download-internal "${DOWNLOAD_INTERNAL_ARGS[@]}" --
