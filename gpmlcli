@@ -30,13 +30,17 @@ set -o pipefail
 
 usage ()
 {
-    echo "gpmlcli version 1.3.2
+    local SCRIPT_NAME
+
+    SCRIPT_NAME=$(basename -- "$0")
+
+    echo "gpmlcli version 1.4.0
 Copyright (c) 2026 Paul Beard.
 Website: paulbeard.name
 
 gpmlcli is a tool for uploading, and downloading GoPro videos to, and from the GoPro Media Library.
 
-Usage: gpmlcli [-h] COMMAND
+Usage: ${SCRIPT_NAME:?} [-h] COMMAND
 
 Commands:
  login EMAIL PASSWORD
@@ -51,10 +55,10 @@ Commands:
 Options:
  -h                   show this help
  -t                   sort by captured at timestamp
- -c                   format columns
- -v                   verbose
- -P PARALLEL          parallel
- -C CHANGE_DIRECTORY  change directory
+ -c                   align the output in columns
+ -v                   report videos that already exist
+ -P PARALLEL          number of transfers at once
+ -C CHANGE_DIRECTORY  download into this directory
  EMAIL                account email address
  PASSWORD             account password
  SRC                  file or directory to upload or find
@@ -63,14 +67,14 @@ Options:
  NAME                 video name
 
 Examples:
-  Upload all missing videos from Downloads directory. Four at a time.
-    gpmlcli   upload -P 4    ~/Downloads
-  Upload a particular video, and show progress meter.
-    gpmlcli   upload         GH011234.MP4
-  Download all missing videos to Downloads directory. Four at a time.
-    gpmlcli download -P 4 -C ~/Downloads
-  Download a particular video to the current directory.
-    gpmlcli download         GH011234.MP4" >&2
+  Upload all missing videos from the Downloads directory, four at a time
+    ${SCRIPT_NAME:?}   upload -P 4    ~/Downloads
+  Upload a particular video, and show the progress meter
+    ${SCRIPT_NAME:?}   upload         GH011234.MP4
+  Download all missing videos to the Downloads directory, four at a time
+    ${SCRIPT_NAME:?} download -P 4 -C ~/Downloads
+  Download a particular video to the current directory
+    ${SCRIPT_NAME:?} download         GH011234.MP4" >&2
 }
 
 while getopts h OPT
@@ -179,7 +183,7 @@ gpmlcli-login ()
         ! ACCESS_TOKEN=$(jq '.access_token' -r <<<"${LOGIN_RESPONSE:?}") ||
         [[ ! "${ACCESS_TOKEN?}" ]]
     then
-        echo 'Login failed.' >&2
+        echo 'Login failed' >&2
         return 1
     fi
 
@@ -259,7 +263,7 @@ gpmlcli-list ()
     local OPT SORT COLUMN
 
     SORT=
-    COLUMN=1
+    COLUMN=1 #false
     while getopts htc OPT
     do
         case "${OPT?}" in
@@ -267,7 +271,7 @@ gpmlcli-list ()
                 SORT=t
                 ;;
             c)
-                COLUMN=0
+                COLUMN=0 #true
                 ;;
             *)
                 usage
@@ -310,14 +314,14 @@ gpmlcli-list ()
 
 gpmlcli-find ()
 {
-    local OPT COLUMN SRC LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
+    local OPT COLUMN SRCS SRC LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
 
-    COLUMN=1
+    COLUMN=1 #false
     while getopts hc OPT
     do
         case "${OPT?}" in
             c)
-                COLUMN=0
+                COLUMN=0 #true
                 ;;
             *)
                 usage
@@ -335,6 +339,7 @@ gpmlcli-find ()
         return 1
     fi
 
+    SRCS=()
     for SRC in "$@"
     do
         if [[ ! "${SRC?}" ]]
@@ -342,11 +347,24 @@ gpmlcli-find ()
             usage
             return 1
         fi
+
+        if [[ "${SRC:?}" == -* ]]
+        then
+            SRC=./${SRC:?}
+        fi
+
+        if [[ ! -e "${SRC:?}" ]]
+        then
+            echo "${SRC:?} not found" >&2
+            return 1
+        fi
+
+        SRCS+=("${SRC:?}")
     done
 
     get-all-media |
     {
-        findw "$@" |
+        findw "${SRCS[@]}" |
 
         # size, mtime, path -> size, mtime, name, path
         while IFS=$'\t' read -r LOCAL_SIZE LOCAL_MTIME LOCAL_PATH
@@ -365,7 +383,10 @@ gpmlcli-find ()
         sort -t $'\t' -k "${LOCAL_NAME_C:?},${LOCAL_NAME_C:?}" -u |
 
         # Left outer join local on remote name -> remote size, local size, mtime, name, path
-        join -t $'\t' -1 "${LOCAL_NAME_C:?}" -2 "${NAME_C:?}" -o "2.${SIZE_C:?},1.${LOCAL_SIZE_C:?},1.${LOCAL_MTIME_C:?},1.${LOCAL_NAME_C:?},1.${LOCAL_PATH_C:?}" -a 1 -e - -- - /dev/fd/4
+        join -t $'\t' -1 "${LOCAL_NAME_C:?}" -2 "${NAME_C:?}" -o "2.${SIZE_C:?},1.${LOCAL_SIZE_C:?},1.${LOCAL_MTIME_C:?},1.${LOCAL_NAME_C:?},1.${LOCAL_PATH_C:?}" -a 1 -e - -- - /dev/fd/4 &&
+
+        # Drain the remote records join didn't read, so their writer doesn't get SIGPIPE
+        cat >/dev/null <&4
     } 4<&0 |
 
     if [[ "${COLUMN:?}" -eq 0 ]]
@@ -564,9 +585,9 @@ gpmlcli-upload-internal ()
         USER_UPLOAD_RESPONSE=$(curl "${API_CURL_ARGS[@]}" --variable "DERIVATIVE_ID=${DERIVATIVE_ID:?}" --expand-url "${API_BASE_URL:?}/user-uploads/{{DERIVATIVE_ID:url}}" \
             --url-query "id=${USER_UPLOAD_ID:?}" \
             --url-query "page=${PAGE:?}" \
-            --url-query "per_page=1" \
-            --url-query "item_number=1" \
-            --url-query "camera_position=default" \
+            --url-query 'per_page=1' \
+            --url-query 'item_number=1' \
+            --url-query 'camera_position=default' \
             --url-query "file_size=${LOCAL_SIZE:?}" \
             --url-query "part_size=${LOCAL_SIZE:?}" \
             -H 'Content-Type: application/json' \
@@ -611,13 +632,13 @@ gpmlcli-upload ()
 {
     local OPT VERBOSE P SRC UPLOAD_INTERNAL_ARGS REMOTE_SIZE LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
 
-    VERBOSE=1
+    VERBOSE=1 #false
     P=1
     while getopts hvP: OPT
     do
         case "${OPT?}" in
             v)
-                VERBOSE=0
+                VERBOSE=0 #true
                 ;;
             P)
                 P="${OPTARG:?}"
@@ -682,14 +703,14 @@ gpmlcli-download-internal ()
 {
     local OPT VERBOSE CHANGE_DIRECTORY DOWNLOAD_CURL_ARGS REMOTE_ID REMOTE_CAPTURED_AT REMOTE_NAME LOCAL_NAME REMOTE_URL
 
-    VERBOSE=1
+    VERBOSE=1 #false
     CHANGE_DIRECTORY=.
     DOWNLOAD_CURL_ARGS=()
     while getopts hvC:n OPT
     do
         case "${OPT?}" in
             v)
-                VERBOSE=0
+                VERBOSE=0 #true
                 ;;
             C)
                 CHANGE_DIRECTORY="${OPTARG:?}"
@@ -736,7 +757,7 @@ gpmlcli-download-internal ()
     then
         if [[ "${VERBOSE:?}" -eq 0 ]]
         then
-            echo "${REMOTE_NAME:?} not found." >&2
+            echo "${REMOTE_NAME:?} not found" >&2
         fi
         return
     fi
@@ -755,14 +776,14 @@ gpmlcli-download ()
 {
     local OPT VERBOSE P CHANGE_DIRECTORY ALL NAME DOWNLOAD_INTERNAL_ARGS REMOTE_ID REMOTE_CAPTURED_AT REMOTE_NAME
 
-    VERBOSE=1
+    VERBOSE=1 #false
     P=1
     CHANGE_DIRECTORY=.
     while getopts hvP:C: OPT
     do
         case "${OPT?}" in
             v)
-                VERBOSE=0
+                VERBOSE=0 #true
                 ;;
             P)
                 P="${OPTARG:?}"
@@ -780,10 +801,16 @@ gpmlcli-download ()
     shift $((OPTIND-1))
     OPTIND=1
 
-    ALL=1
+    ALL=1 #false
     if [[ $# -lt 1 ]]
     then
-        ALL=0
+        ALL=0 #true
+    fi
+
+    if [[ ! -d "${CHANGE_DIRECTORY:?}" ]]
+    then
+        echo 'CHANGE_DIRECTORY not found' >&2
+        return 1
     fi
 
     DOWNLOAD_INTERNAL_ARGS=(-C "${CHANGE_DIRECTORY:?}")

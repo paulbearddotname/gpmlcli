@@ -1,17 +1,31 @@
 #!/usr/bin/env bash
 
+# Exit on the first failing command
 set -e
 
 usage ()
 {
-    echo "Usage: gpmlclitest [-h] EMAIL PASSWORD" >&2
+    local SCRIPT_NAME
+
+    SCRIPT_NAME=$(basename -- "$0")
+
+    echo "Usage: ${SCRIPT_NAME:?} [-h] EMAIL PASSWORD
+
+Options:
+ -h       show this help
+ EMAIL    account email address
+ PASSWORD account password" >&2
 }
 
 while getopts h OPT
 do
-    usage
-    [[ $OPT == h ]]
-    exit
+    case "${OPT?}" in
+        *)
+            usage
+            [[ "${OPT?}" == h ]]
+            exit
+            ;;
+    esac
 done
 shift $((OPTIND-1))
 OPTIND=1
@@ -21,25 +35,33 @@ then
     usage
     exit 1
 fi
+
 EMAIL=$1
 PASSWORD=$2
+if [[ ! "${EMAIL?}" || ! "${PASSWORD?}" ]]
+then
+    usage
+    exit 1
+fi
 
 assert ()
 {
+    local OPT EXPECTED_EXIT_CODE EXPECTED_OUTPUT COMMAND ACTUAL_OUTPUT ACTUAL_EXIT_CODE
+
     EXPECTED_EXIT_CODE=0
     EXPECTED_OUTPUT=
     while getopts he:o: OPT
     do
-        case "${OPT:?}" in
+        case "${OPT?}" in
             e)
-                EXPECTED_EXIT_CODE="${OPTARG:?}"
+                EXPECTED_EXIT_CODE=${OPTARG:?}
                 ;;
             o)
-                EXPECTED_OUTPUT="${OPTARG:?}"
+                EXPECTED_OUTPUT=${OPTARG:?}
                 ;;
             *)
-                echo "assert [-e EXPECTED_EXIT_CODE] [-o EXPECTED_OUTPUT] COMMAND..." >&2
-                [[ $OPT == h ]]
+                echo 'assert [-e EXPECTED_EXIT_CODE] [-o EXPECTED_OUTPUT] COMMAND...' >&2
+                [[ "${OPT?}" == h ]]
                 return
                 ;;
         esac
@@ -47,7 +69,8 @@ assert ()
     shift $((OPTIND-1))
     OPTIND=1
 
-    echo "Running: $*" >&2
+    COMMAND="$*"
+    echo "Running: ${COMMAND//"${PASSWORD:?}"/********}" >&2 # Hide the password
     if ACTUAL_OUTPUT=$("$@" 2>&1)
     then
         ACTUAL_EXIT_CODE=$?
@@ -61,31 +84,49 @@ assert ()
         then
             echo "Expected output: ${EXPECTED_OUTPUT?}" >&2
         else
-            echo "Expected no output." >&2
+            echo 'Expected no output.' >&2
         fi
         if [[ "${ACTUAL_OUTPUT?}" ]]
         then
             echo "Actual output: ${ACTUAL_OUTPUT?}" >&2
         else
-            echo "No output." >&2
+            echo 'No output.' >&2
         fi
         exit 1
     fi
 
-    if [[ "${ACTUAL_EXIT_CODE?}" != "${EXPECTED_EXIT_CODE?}" ]]
+    if [[ "${ACTUAL_EXIT_CODE?}" -ne "${EXPECTED_EXIT_CODE?}" ]]
     then
-        echo "$@" >&2
         echo "Expected exit code: ${EXPECTED_EXIT_CODE?}" >&2
         echo "Actual exit code: ${ACTUAL_EXIT_CODE?}" >&2
         exit 1
     fi
 }
 
-cd -- "$(dirname -- "$0")"
-rm -rf gpmlclitest.tmp
-mkdir gpmlclitest.tmp
+# Succeeds if the command prints something, and none of it contains a tab
+no-tabs ()
+{
+    local OUT
 
-USAGE='gpmlcli version 1.3.2
+    OUT=$("$@")
+    [[ "${OUT?}" && "${OUT?}" != *$'\t'* ]]
+}
+
+cd -- "$(dirname -- "$0")"
+
+./lint
+
+T=$(mktemp -d -- "${TMPDIR:-/tmp}/$(basename -- "$0").XXXXXX")
+
+_trap ()
+{
+    rm -rf -- "${T:?}"
+}
+trap _trap EXIT
+
+GPMLCLI=${PWD:?}/gpmlcli
+
+USAGE='gpmlcli version 1.4.0
 Copyright (c) 2026 Paul Beard.
 Website: paulbeard.name
 
@@ -106,10 +147,10 @@ Commands:
 Options:
  -h                   show this help
  -t                   sort by captured at timestamp
- -c                   format columns
- -v                   verbose
- -P PARALLEL          parallel
- -C CHANGE_DIRECTORY  change directory
+ -c                   align the output in columns
+ -v                   report videos that already exist
+ -P PARALLEL          number of transfers at once
+ -C CHANGE_DIRECTORY  download into this directory
  EMAIL                account email address
  PASSWORD             account password
  SRC                  file or directory to upload or find
@@ -118,17 +159,31 @@ Options:
  NAME                 video name
 
 Examples:
-  Upload all missing videos from Downloads directory. Four at a time.
+  Upload all missing videos from the Downloads directory, four at a time
     gpmlcli   upload -P 4    ~/Downloads
-  Upload a particular video, and show progress meter.
+  Upload a particular video, and show the progress meter
     gpmlcli   upload         GH011234.MP4
-  Download all missing videos to Downloads directory. Four at a time.
+  Download all missing videos to the Downloads directory, four at a time
     gpmlcli download -P 4 -C ~/Downloads
-  Download a particular video to the current directory.
+  Download a particular video to the current directory
     gpmlcli download         GH011234.MP4'
+
+echo >&2
+echo 'Testing the usage text, and an unknown command' >&2
 
 assert -e 0 -o "${USAGE:?}" ./gpmlcli -h
 assert -e 1 -o "${USAGE:?}" ./gpmlcli
+assert -e 1 -o "${USAGE:?}" ./gpmlcli no-such-command
+
+echo >&2
+echo 'Testing with a missing SRC, and a missing CHANGE_DIRECTORY' >&2
+
+assert -e 1 -o "${T:?}/missing not found" ./gpmlcli find -- "${T:?}/missing"
+assert -e 1 -o "${T:?}/missing not found" ./gpmlcli upload -- "${T:?}/missing"
+assert -e 1 -o 'CHANGE_DIRECTORY not found' ./gpmlcli download -C "${T:?}/missing"
+
+echo >&2
+echo 'Testing logout, and login' >&2
 
 assert ./gpmlcli logout
 assert ./gpmlcli login "${EMAIL:?}" "${PASSWORD:?}"
@@ -136,8 +191,14 @@ assert ./gpmlcli login "${EMAIL:?}" "${PASSWORD:?}"
 TEST_FILE='Test Video.MP4'
 RENAMED_TEST_FILE="Renamed ${TEST_FILE:?}"
 
-assert ./gpmlcli delete -- "${TEST_FILE:?}"
-assert ./gpmlcli delete -- "${RENAMED_TEST_FILE:?}"
+echo >&2
+echo 'Removing videos left by an earlier run' >&2
+
+./gpmlcli delete -- "${TEST_FILE:?}"
+./gpmlcli delete -- "${RENAMED_TEST_FILE:?}"
+
+echo >&2
+echo 'Testing upload' >&2
 
 assert -o "Uploading ${TEST_FILE:?}.
 Uploaded  ${TEST_FILE:?}." ./gpmlcli upload -P 2 -- "${TEST_FILE:?}"
@@ -146,23 +207,45 @@ assert ./gpmlcli upload -P 2 -- "${TEST_FILE:?}"
 
 assert -o "${TEST_FILE:?} already exists." ./gpmlcli upload -v -- "${TEST_FILE:?}"
 
+echo >&2
+echo 'Testing find, and list' >&2
+
+echo '' >"${T:?}/-hyphen"
+TZ=UTC touch -t 202001010000 -- "${T:?}/-hyphen"
+
+(
+    cd -- "${T:?}"
+    assert -o -$'\t'1$'\t'1577836800$'\t'-hyphen$'\t'./-hyphen "${GPMLCLI:?}" find -- -hyphen
+)
+
+assert no-tabs ./gpmlcli find -c -- "${TEST_FILE:?}"
+assert no-tabs ./gpmlcli list -c
+
+echo >&2
+echo 'Testing rename' >&2
+
 assert -o "Renaming ${TEST_FILE:?} to ${RENAMED_TEST_FILE:?}.
 Renamed  ${TEST_FILE:?} to ${RENAMED_TEST_FILE:?}." ./gpmlcli rename -- "${TEST_FILE:?}" "${RENAMED_TEST_FILE:?}"
 
+echo >&2
+echo 'Testing download' >&2
+
 assert -o "Downloading ${RENAMED_TEST_FILE:?}.
-Downloaded  ${RENAMED_TEST_FILE:?}." ./gpmlcli download -P 2 -C gpmlclitest.tmp -- "${RENAMED_TEST_FILE:?}"
+Downloaded  ${RENAMED_TEST_FILE:?}." ./gpmlcli download -P 2 -C "${T:?}" -- "${RENAMED_TEST_FILE:?}"
 
-assert ./gpmlcli download -P 2 -C gpmlclitest.tmp "${RENAMED_TEST_FILE:?}"
+assert ./gpmlcli download -P 2 -C "${T:?}" "${RENAMED_TEST_FILE:?}"
 
-assert -o "${RENAMED_TEST_FILE:?} already exists." ./gpmlcli download -v -P 2 -C gpmlclitest.tmp -- "${RENAMED_TEST_FILE:?}"
+assert -o "${RENAMED_TEST_FILE:?} already exists." ./gpmlcli download -v -P 2 -C "${T:?}" -- "${RENAMED_TEST_FILE:?}"
 
-assert cmp -- "${TEST_FILE:?}" gpmlclitest.tmp/"${RENAMED_TEST_FILE:?}"
+assert cmp -- "${TEST_FILE:?}" "${T:?}/${RENAMED_TEST_FILE:?}"
+
+echo >&2
+echo 'Testing delete' >&2
 
 assert -o "Deleting ${RENAMED_TEST_FILE:?}.
 Deleted  ${RENAMED_TEST_FILE:?}." ./gpmlcli delete -- "${RENAMED_TEST_FILE:?}"
 
 assert ./gpmlcli delete -- "${RENAMED_TEST_FILE:?}"
 
-rm -rf gpmlclitest.tmp
-
+echo >&2
 echo "All tests passed." >&2
