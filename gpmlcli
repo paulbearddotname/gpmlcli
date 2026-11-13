@@ -48,7 +48,7 @@ Commands:
  list [-t] [-c]
  find [-c] SRC...
  rename FROM TO
- delete NAME
+ delete NAME...
  upload   [-v] [-P PARALLEL] SRC...
  download [-v] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
 
@@ -476,35 +476,40 @@ gpmlcli-delete ()
     shift $((OPTIND-1))
     OPTIND=1
 
-    if [[ $# -ne 1 ]]
+    if [[ $# -lt 1 ]]
     then
         usage
         return 1
     fi
 
-    NAME=$1
-    if [[ ! "${NAME?}" ]]
-    then
-        usage
-        return 1
-    fi
-
-    get-media "${NAME:?}" |
-
-    # id, captured_at, file_size, name, type, ready -> id, name
-    cut -d $'\t' -f "${ID_C:?},${NAME_C:?}" |
-
-    while IFS=$'\t' read -r REMOTE_ID REMOTE_NAME
+    for NAME in "$@"
     do
-        if [[ "${REMOTE_NAME:?}" == "${NAME:?}" ]]
+        if [[ ! "${NAME?}" ]]
         then
-            echo "Deleting ${NAME:?}." >&2
-
-            curl "${API_CURL_ARGS[@]}" -X DELETE "${API_BASE_URL:?}/media" --url-query "ids=${REMOTE_ID:?}" \
-                -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0' >/dev/null
-
-            echo "Deleted  ${NAME:?}." >&2
+            usage
+            return 1
         fi
+    done
+
+    for NAME in "$@"
+    do
+        get-media "${NAME:?}" |
+
+        # id, captured_at, file_size, name, type, ready -> id, name
+        cut -d $'\t' -f "${ID_C:?},${NAME_C:?}" |
+
+        while IFS=$'\t' read -r REMOTE_ID REMOTE_NAME
+        do
+            if [[ "${REMOTE_NAME:?}" == "${NAME:?}" ]]
+            then
+                echo "Deleting ${NAME:?}." >&2
+
+                curl "${API_CURL_ARGS[@]}" -X DELETE "${API_BASE_URL:?}/media" --url-query "ids=${REMOTE_ID:?}" \
+                    -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0' >/dev/null
+
+                echo "Deleted  ${NAME:?}." >&2
+            fi
+        done
     done
 }
 

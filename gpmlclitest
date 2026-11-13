@@ -140,7 +140,7 @@ Commands:
  list [-t] [-c]
  find [-c] SRC...
  rename FROM TO
- delete NAME
+ delete NAME...
  upload   [-v] [-P PARALLEL] SRC...
  download [-v] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
 
@@ -174,6 +174,8 @@ echo 'Testing the usage text, and an unknown command' >&2
 assert -e 0 -o "${USAGE:?}" ./gpmlcli -h
 assert -e 1 -o "${USAGE:?}" ./gpmlcli
 assert -e 1 -o "${USAGE:?}" ./gpmlcli no-such-command
+assert -e 1 -o "${USAGE:?}" ./gpmlcli delete
+assert -e 1 -o "${USAGE:?}" ./gpmlcli delete -- name ''
 
 echo >&2
 echo 'Testing with a missing SRC, and a missing CHANGE_DIRECTORY' >&2
@@ -194,8 +196,7 @@ RENAMED_TEST_FILE="Renamed ${TEST_FILE:?}"
 echo >&2
 echo 'Removing videos left by an earlier run' >&2
 
-./gpmlcli delete -- "${TEST_FILE:?}"
-./gpmlcli delete -- "${RENAMED_TEST_FILE:?}"
+./gpmlcli delete -- "${TEST_FILE:?}" "${RENAMED_TEST_FILE:?}"
 
 echo >&2
 echo 'Testing upload' >&2
