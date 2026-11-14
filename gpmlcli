@@ -99,7 +99,7 @@ COMMAND=$1
 shift
 
 DATA_DIR=~/.gpmlcli
-TIMEOUT_SECONDS=60
+declare -i TIMEOUT_SECONDS=60
 API_BASE_URL=https://api.gopro.com
 API_CURL_ARGS=(-m "${TIMEOUT_SECONDS:?}" -s -S --fail-with-body -c "${DATA_DIR:?}"/cookies.tsv -b "${DATA_DIR:?}"/cookies.tsv -H @"${DATA_DIR:?}"/headers.txt)
 
@@ -134,9 +134,9 @@ time-offset ()
 }
 
 # Remote records
-ID_C=1 CAPTURED_AT_C=2 SIZE_C=3 NAME_C=4 TYPE_C=5 READY_C=6
+declare -i ID_C=1 CAPTURED_AT_C=2 SIZE_C=3 NAME_C=4 TYPE_C=5 READY_C=6
 # Local records
-LOCAL_SIZE_C=1 LOCAL_MTIME_C=2 LOCAL_NAME_C=3 LOCAL_PATH_C=4
+declare -i LOCAL_SIZE_C=1 LOCAL_MTIME_C=2 LOCAL_NAME_C=3 LOCAL_PATH_C=4
 
 gpmlcli-login ()
 {
@@ -218,7 +218,8 @@ gpmlcli-logout ()
 
 get-all-media ()
 {
-    local PAGES PAGE SEARCH_RESPONSE
+    local -i PAGES PAGE
+    local SEARCH_RESPONSE
 
     PAGES=1
     for ((PAGE=1; PAGE <= PAGES; PAGE++))
@@ -226,7 +227,7 @@ get-all-media ()
         SEARCH_RESPONSE=$(curl "${API_CURL_ARGS[@]}" "${API_BASE_URL:?}/media/search?fields=camera_model,captured_at,content_title,content_type,created_at,gopro_user_id,gopro_media,filename,file_extension,file_size,height,fov,id,item_count,moments_count,on_public_profile,orientation,play_as,ready_to_edit,ready_to_view,resolution,source_duration,token,type,width,submitted_at,captured_at_timezone&order_by=id&per_page=200" \
             --url-query "page=${PAGE:?}" \
             -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0')
-        PAGES=$(jq ._pages.total_pages -r <<<"${SEARCH_RESPONSE:?}")
+        PAGES=$(jq '(._pages.total_pages // 0) | tonumber' -r <<<"${SEARCH_RESPONSE:?}")
 
         # JSON -> id, captured_at, file_size, name, type, ready_to_view
         jq '._embedded.media[] | [ .id, .captured_at, .file_size, ([.content_title, .filename, .id] | first(.[] | select(. != null and . != ""))), if .gopro_media then "GoPro" else "Other" end, .ready_to_view ] | map(if . == "" or . == null then "-" else . end) | @tsv' -r <<<"${SEARCH_RESPONSE:?}"
@@ -237,7 +238,8 @@ get-all-media ()
 
 get-media ()
 {
-    local NAME PAGES PAGE SEARCH_RESPONSE MEDIA
+    local -i PAGES PAGE
+    local NAME SEARCH_RESPONSE MEDIA
 
     NAME=$1
     PAGES=1
@@ -246,7 +248,7 @@ get-media ()
         SEARCH_RESPONSE=$(curl "${API_CURL_ARGS[@]}" "${API_BASE_URL:?}/media/search?fields=camera_model,captured_at,content_title,content_type,created_at,gopro_user_id,gopro_media,filename,file_extension,file_size,height,fov,id,item_count,moments_count,on_public_profile,orientation,play_as,ready_to_edit,ready_to_view,resolution,source_duration,token,type,width,submitted_at,captured_at_timezone&per_page=200" \
             --url-query "page=${PAGE:?}" \
             -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0')
-        PAGES=$(jq ._pages.total_pages -r <<<"${SEARCH_RESPONSE:?}")
+        PAGES=$(jq '(._pages.total_pages // 0) | tonumber' -r <<<"${SEARCH_RESPONSE:?}")
         MEDIA=$(jq --arg NAME "${NAME?}" '._embedded.media[] | select(([.content_title, .filename, .id] | first(.[] | select(. != null and . != ""))) == $NAME)' <<<"${SEARCH_RESPONSE:?}")
 
         # JSON -> id, captured_at, file_size, name, type, ready_to_view
@@ -260,7 +262,8 @@ get-media ()
 
 gpmlcli-list ()
 {
-    local OPT SORT COLUMN
+    local -i COLUMN
+    local OPT SORT
 
     SORT=
     COLUMN=1 #false
@@ -314,7 +317,8 @@ gpmlcli-list ()
 
 gpmlcli-find ()
 {
-    local OPT COLUMN SRCS SRC LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
+    local -i COLUMN
+    local OPT SRCS SRC LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
 
     COLUMN=1 #false
     while getopts hc OPT
@@ -517,7 +521,8 @@ gpmlcli-upload-internal ()
 {
     local OPT UPLOAD_CURL_ARGS LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH FILE_EXTENSION TIME_OFFSET CAPTURED_AT
     local MEDIA_REQUEST MEDIA_RESPONSE MEDIUM_ID DERIVATIVES_REQUEST DERIVATIVES_RESPONSE DERIVATIVE_ID
-    local USER_UPLOADS_REQUEST USER_UPLOADS_RESPONSE USER_UPLOAD_ID PAGES PAGE USER_UPLOAD_RESPONSE
+    local -i PAGES PAGE
+    local USER_UPLOADS_REQUEST USER_UPLOADS_RESPONSE USER_UPLOAD_ID USER_UPLOAD_RESPONSE
     local METHOD URL UPLOAD_COMPLETED_AT USER_UPLOAD_REQUEST DERIVATIVE_REQUEST
 
     UPLOAD_CURL_ARGS=()
@@ -597,7 +602,7 @@ gpmlcli-upload-internal ()
             --url-query "part_size=${LOCAL_SIZE:?}" \
             -H 'Content-Type: application/json' \
             -H 'Accept: application/vnd.gopro.jk.user-uploads+json; version=2.0.0')
-        PAGES=$(jq ._pages.total_pages -r <<<"${USER_UPLOAD_RESPONSE:?}")
+        PAGES=$(jq '(._pages.total_pages // 0) | tonumber' -r <<<"${USER_UPLOAD_RESPONSE:?}")
 
         # JSON -> method, url
         jq '._embedded.authorizations[] | [ .method, .url ] | map(if . == "" or . == null then "-" else . end) | @tsv' -r <<<"${USER_UPLOAD_RESPONSE:?}"
@@ -635,7 +640,8 @@ gpmlcli-upload-internal ()
 
 gpmlcli-upload ()
 {
-    local OPT VERBOSE P SRC UPLOAD_INTERNAL_ARGS REMOTE_SIZE LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
+    local -i VERBOSE P
+    local OPT SRC UPLOAD_INTERNAL_ARGS REMOTE_SIZE LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
 
     VERBOSE=1 #false
     P=1
@@ -646,7 +652,12 @@ gpmlcli-upload ()
                 VERBOSE=0 #true
                 ;;
             P)
-                P="${OPTARG:?}"
+                if [[ ! "${OPTARG?}" =~ ^[1-9][0-9]*$ ]] # A positive integer
+                then
+                    usage
+                    return 1
+                fi
+                P=${OPTARG:?}
                 ;;
             *)
                 usage
@@ -706,7 +717,8 @@ gpmlcli-upload ()
 
 gpmlcli-download-internal ()
 {
-    local OPT VERBOSE CHANGE_DIRECTORY DOWNLOAD_CURL_ARGS REMOTE_ID REMOTE_CAPTURED_AT REMOTE_NAME LOCAL_NAME REMOTE_URL
+    local -i VERBOSE
+    local OPT CHANGE_DIRECTORY DOWNLOAD_CURL_ARGS REMOTE_ID REMOTE_CAPTURED_AT REMOTE_NAME LOCAL_NAME REMOTE_URL DOWNLOAD_RESPONSE
 
     VERBOSE=1 #false
     CHANGE_DIRECTORY=.
@@ -718,7 +730,7 @@ gpmlcli-download-internal ()
                 VERBOSE=0 #true
                 ;;
             C)
-                CHANGE_DIRECTORY="${OPTARG:?}"
+                CHANGE_DIRECTORY=${OPTARG:?}
                 ;;
             n)
                 DOWNLOAD_CURL_ARGS=(--no-progress-meter)
@@ -755,9 +767,9 @@ gpmlcli-download-internal ()
         return
     fi
 
-    REMOTE_URL=$(curl "${API_CURL_ARGS[@]}" --variable "REMOTE_ID=${REMOTE_ID:?}" --expand-url "${API_BASE_URL:?}/media/{{REMOTE_ID:url}}/download" \
-            -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0' |
-        jq '._embedded.variations[] | first(select(.label == "source" or .label == "baked_source")) | [.url] | @tsv' -r)
+    DOWNLOAD_RESPONSE=$(curl "${API_CURL_ARGS[@]}" --variable "REMOTE_ID=${REMOTE_ID:?}" --expand-url "${API_BASE_URL:?}/media/{{REMOTE_ID:url}}/download" \
+        -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0')
+    REMOTE_URL=$(jq '._embedded.variations[] | first(select(.label == "source" or .label == "baked_source")) | [.url] | @tsv' -r <<<"${DOWNLOAD_RESPONSE:?}")
     if [[ ! "${REMOTE_URL?}" ]]
     then
         if [[ "${VERBOSE:?}" -eq 0 ]]
@@ -779,7 +791,8 @@ gpmlcli-download-internal ()
 
 gpmlcli-download ()
 {
-    local OPT VERBOSE P CHANGE_DIRECTORY ALL NAME DOWNLOAD_INTERNAL_ARGS REMOTE_ID REMOTE_CAPTURED_AT REMOTE_NAME
+    local -i VERBOSE P ALL
+    local OPT CHANGE_DIRECTORY NAME DOWNLOAD_INTERNAL_ARGS REMOTE_ID REMOTE_CAPTURED_AT REMOTE_NAME
 
     VERBOSE=1 #false
     P=1
@@ -791,10 +804,15 @@ gpmlcli-download ()
                 VERBOSE=0 #true
                 ;;
             P)
-                P="${OPTARG:?}"
+                if [[ ! "${OPTARG?}" =~ ^[1-9][0-9]*$ ]] # A positive integer
+                then
+                    usage
+                    return 1
+                fi
+                P=${OPTARG:?}
                 ;;
             C)
-                CHANGE_DIRECTORY="${OPTARG:?}"
+                CHANGE_DIRECTORY=${OPTARG:?}
                 ;;
             *)
                 usage

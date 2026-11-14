@@ -46,7 +46,8 @@ fi
 
 assert ()
 {
-    local OPT EXPECTED_EXIT_CODE EXPECTED_OUTPUT COMMAND ACTUAL_OUTPUT ACTUAL_EXIT_CODE
+    local -i EXPECTED_EXIT_CODE ACTUAL_EXIT_CODE
+    local OPT EXPECTED_OUTPUT COMMAND ACTUAL_OUTPUT
 
     EXPECTED_EXIT_CODE=0
     EXPECTED_OUTPUT=
@@ -54,6 +55,11 @@ assert ()
     do
         case "${OPT?}" in
             e)
+                if [[ ! "${OPTARG?}" =~ ^[0-9]+$ ]] # A whole number
+                then
+                    echo "${OPTARG?} is not an exit code" >&2
+                    return 1
+                fi
                 EXPECTED_EXIT_CODE=${OPTARG:?}
                 ;;
             o)
