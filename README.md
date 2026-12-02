@@ -19,9 +19,15 @@ https://paulbeard.name
 
 ## Install
 
+Install the tool, and its man page:
+
 ```bash
 sudo install gpmlcli /usr/local/bin/
+sudo install -d /usr/local/share/man/man1/
+sudo install -m 644 gpmlcli.1 /usr/local/share/man/man1/
 ```
+
+Then `man gpmlcli` shows the manual.
 
 ## Help
 

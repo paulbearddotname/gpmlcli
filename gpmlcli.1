@@ -1,0 +1,166 @@
+.TH GPMLCLI 1 2026-12-02 "gpmlcli 1.4.0" "User Commands"
+.SH NAME
+gpmlcli \- upload and download GoPro videos to and from the GoPro Media Library
+.SH SYNOPSIS
+.B gpmlcli
+.RB [ \-h ]
+.I COMMAND
+.br
+.B gpmlcli
+.B login
+.I EMAIL PASSWORD
+.br
+.B gpmlcli
+.B logout
+.br
+.B gpmlcli
+.B list
+.RB [ \-t ]
+.RB [ \-c ]
+.br
+.B gpmlcli
+.B find
+.RB [ \-c ]
+.IR SRC ...
+.br
+.B gpmlcli
+.B rename
+.I FROM TO
+.br
+.B gpmlcli
+.B delete
+.IR NAME ...
+.br
+.B gpmlcli
+.B upload
+.RB [ \-v ]
+.RB [ \-P
+.IR PARALLEL ]
+.IR SRC ...
+.br
+.B gpmlcli
+.B download
+.RB [ \-v ]
+.RB [ \-P
+.IR PARALLEL ]
+.RB [ \-C
+.IR CHANGE_DIRECTORY ]
+.RI [ NAME ...]
+.SH DESCRIPTION
+\fBgpmlcli\fR is a tool for uploading, and downloading GoPro videos to, and from
+the GoPro Media Library.
+.PP
+Videos are matched by name, so a video that is already in the library is not
+uploaded again, and a video that is already in the directory is not downloaded
+again.
+Downloaded videos are given the modification time of when they were captured.
+.SH COMMANDS
+.TP
+.B login
+Log in to the GoPro Media Library.
+.TP
+.B logout
+Log out, and remove the session.
+.TP
+.B list
+List the videos in the library.
+.TP
+.B find
+List local files, with the size of the video of the same name in the library, or
+\fB\-\fR if there is none.
+.TP
+.B rename
+Rename a video in the library.
+.TP
+.B delete
+Delete videos from the library.
+.TP
+.B upload
+Upload the videos that are not already in the library.
+.TP
+.B download
+Download the named videos, or every video, that are not already in the
+directory.
+.SH OPTIONS
+.TP
+.B \-h
+Show this help.
+.TP
+.B \-t
+Sort by captured at timestamp.
+.TP
+.B \-c
+Align the output in columns.
+.TP
+.B \-v
+Report videos that already exist.
+.TP
+.BI \-P " PARALLEL"
+Number of transfers at once.
+.TP
+.BI \-C " CHANGE_DIRECTORY"
+Download into this directory.
+.TP
+.I EMAIL
+Account email address.
+.TP
+.I PASSWORD
+Account password.
+.TP
+.I SRC
+File or directory to upload or find.
+.TP
+.I FROM
+Current video name.
+.TP
+.I TO
+New video name.
+.TP
+.I NAME
+Video name.
+.SH EXAMPLES
+Upload all missing videos from the Downloads directory, four at a time:
+.PP
+.RS
+.nf
+gpmlcli upload \-P 4 ~/Downloads
+.fi
+.RE
+.PP
+Upload a particular video, and show the progress meter:
+.PP
+.RS
+.nf
+gpmlcli upload GH011234.MP4
+.fi
+.RE
+.PP
+Download all missing videos to the Downloads directory, four at a time:
+.PP
+.RS
+.nf
+gpmlcli download \-P 4 \-C ~/Downloads
+.fi
+.RE
+.PP
+Download a particular video to the current directory:
+.PP
+.RS
+.nf
+gpmlcli download GH011234.MP4
+.fi
+.RE
+.SH FILES
+.TP
+.I ~/.gpmlcli/headers.txt
+The access token, written by \fBlogin\fR.
+.TP
+.I ~/.gpmlcli/cookies.tsv
+The session cookies.
+.SH AUTHOR
+Paul Beard.
+.UR https://paulbeard.name
+.UE
+.SH COPYRIGHT
+Copyright (c) 2026 Paul Beard.
+BSD 2\-Clause licence.
