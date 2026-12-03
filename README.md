@@ -83,6 +83,10 @@ Examples:
 
 `logout` removes `~/.gpmlcli`.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## Test
 
 ```bash
