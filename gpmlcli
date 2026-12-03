@@ -172,9 +172,12 @@ gpmlcli-login ()
     LOGIN_REQUEST=$(jq --arg EMAIL "${EMAIL:?}" --arg PASSWORD "${PASSWORD:?}" \
         '.username = $EMAIL | .password = $PASSWORD' <<<'{"client_id":"59f615e2be4b78f66e072781fe19ea712963e5438961245bb4402691afc69ddb","client_secret":"d096534810b3ef5c7c1bcd299cff4c2cea4ad8f231bd7e84fb1d8a03d1c486ea","grant_type":"password","scope":"public me upload live winter_alpha media_library_beta oauth2:merge"}')
 
+    # Only the user can read the session, because it holds the access token
     mkdir -p -- "${DATA_DIR:?}"
+    chmod -- 700 "${DATA_DIR:?}"
     touch -- "${DATA_DIR:?}"/cookies.tsv
     touch -- "${DATA_DIR:?}"/headers.txt
+    chmod -- 600 "${DATA_DIR:?}"/cookies.tsv "${DATA_DIR:?}"/headers.txt
 
     if ! LOGIN_RESPONSE=$(curl "${API_CURL_ARGS[@]}" -X POST "${API_BASE_URL:?}/v1/oauth2/token" \
             -H 'Content-Type: application/json' \
