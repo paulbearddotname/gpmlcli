@@ -2,6 +2,16 @@
 
 All notable changes to gpmlcli are listed here, newest first.
 
+## Unreleased
+
+### Added
+
+- `make install` installs the tool and its man page, and `make uninstall` removes them. Set `PREFIX` to install somewhere other than `/usr/local`.
+
+### Security
+
+- `login` makes `~/.gpmlcli`, which holds the access token, readable only by you, including a session left by an earlier version. It used to follow your umask, which usually let other users on the machine read the token.
+
 ## 1.4.0 - 2026-12-02
 
 ### Added

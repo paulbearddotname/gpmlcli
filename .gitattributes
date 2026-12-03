@@ -1,0 +1,5 @@
+# Check out every text file with LF line endings, which bash needs
+* text=auto eol=lf
+
+# Test video
+*.MP4 binary
