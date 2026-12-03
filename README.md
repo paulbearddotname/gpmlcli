@@ -87,6 +87,10 @@ Examples:
 
 See [CHANGELOG.md](CHANGELOG.md).
 
+## Security
+
+See [SECURITY.md](SECURITY.md) to report a security problem.
+
 ## Test
 
 ```bash
