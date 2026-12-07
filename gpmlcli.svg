@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <title>gpmlcli: upload videos to, and download them from, the GoPro Media Library, matched by name</title>
+
+    <rect width="1200" height="630" fill="#fbf8f6"/>
+
+    <text x="80" y="104" font-size="64" font-weight="bold" fill="#9a0606">gpmlcli</text>
+    <text x="82" y="146" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="24" fill="#555555">Upload to, and download from, the GoPro Media Library.</text>
+
+    <!-- Local directory. -->
+    <g font-size="17">
+        <path d="M80 196 V190 a8 8 0 0 1 8 -8 H170 a8 8 0 0 1 8 8 V196 Z" fill="#e4ddd8"/>
+        <rect x="80" y="194" width="360" height="226" rx="10" fill="#ffffff" stroke="#e4ddd8" stroke-width="2"/>
+        <text x="104" y="232" font-weight="bold" fill="#222222">~/Downloads</text>
+        <line x1="96" y1="250" x2="424" y2="250" stroke="#eee8e4" stroke-width="2"/>
+        <text x="152" y="296" fill="#333333">GH011234.MP4</text>
+        <text x="152" y="346" fill="#333333">GH011235.MP4</text>
+        <text x="152" y="396" font-weight="bold" fill="#9a0606">GH011236.MP4</text>
+    </g>
+
+    <!-- Library. -->
+    <g font-size="17">
+        <rect x="760" y="194" width="360" height="226" rx="10" fill="#ffffff" stroke="#e4ddd8" stroke-width="2"/>
+        <g fill="#3b6ea8">
+            <circle cx="796" cy="226" r="10"/>
+            <circle cx="810" cy="219" r="13"/>
+            <circle cx="826" cy="226" r="10"/>
+            <rect x="786" y="226" width="50" height="10" rx="5"/>
+        </g>
+        <text x="848" y="232" font-weight="bold" fill="#222222">Media Library</text>
+        <line x1="776" y1="250" x2="1104" y2="250" stroke="#eee8e4" stroke-width="2"/>
+        <text x="832" y="296" fill="#333333">GH011234.MP4</text>
+        <text x="832" y="346" font-weight="bold" fill="#9a0606">GH011235.MP4</text>
+        <text x="832" y="396" fill="#333333">GH011236.MP4</text>
+    </g>
+
+    <!-- Video icons. -->
+    <g fill="#c08a2b">
+        <rect x="104" y="278" width="32" height="24" rx="4"/>
+        <rect x="104" y="328" width="32" height="24" rx="4"/>
+        <rect x="104" y="378" width="32" height="24" rx="4"/>
+        <rect x="784" y="278" width="32" height="24" rx="4"/>
+        <rect x="784" y="328" width="32" height="24" rx="4"/>
+        <rect x="784" y="378" width="32" height="24" rx="4"/>
+    </g>
+
+    <g fill="#ffffff">
+        <path d="M116 284 L126 290 L116 296 Z"/>
+        <path d="M116 334 L126 340 L116 346 Z"/>
+        <path d="M116 384 L126 390 L116 396 Z"/>
+        <path d="M796 284 L806 290 L796 296 Z"/>
+        <path d="M796 334 L806 340 L796 346 Z"/>
+        <path d="M796 384 L806 390 L796 396 Z"/>
+    </g>
+
+    <!-- Transfers. -->
+    <g font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="16" text-anchor="middle">
+        <line x1="456" y1="290" x2="744" y2="290" stroke="#9a9590" stroke-width="2.5" stroke-dasharray="6 5"/>
+        <text x="600" y="280" fill="#9a9590">same name: skipped</text>
+
+        <line x1="456" y1="340" x2="732" y2="340" stroke="#9a0606" stroke-width="2.5"/>
+        <path d="M730 332 L744 340 L730 348 Z" fill="#9a0606"/>
+        <text x="600" y="330" font-weight="bold" fill="#9a0606">upload</text>
+
+        <line x1="468" y1="390" x2="744" y2="390" stroke="#9a0606" stroke-width="2.5"/>
+        <path d="M470 382 L456 390 L470 398 Z" fill="#9a0606"/>
+        <text x="600" y="380" font-weight="bold" fill="#9a0606">download</text>
+    </g>
+
+    <!-- Parallel transfers. -->
+    <text x="80" y="520" font-size="22" font-weight="bold" fill="#222222">-P 4</text>
+
+    <g fill="#eee8e4">
+        <rect x="180" y="472" width="940" height="14" rx="7"/>
+        <rect x="180" y="496" width="940" height="14" rx="7"/>
+        <rect x="180" y="520" width="940" height="14" rx="7"/>
+        <rect x="180" y="544" width="940" height="14" rx="7"/>
+    </g>
+
+    <rect x="180" y="472" width="780" height="14" rx="7" fill="#3b6ea8"/>
+    <rect x="180" y="496" width="420" height="14" rx="7" fill="#4a8a5a"/>
+    <rect x="180" y="520" width="620" height="14" rx="7" fill="#c08a2b"/>
+    <rect x="180" y="544" width="200" height="14" rx="7" fill="#7a5aa6"/>
+
+    <!-- Legend. -->
+    <g font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="18" fill="#555555">
+        <text x="80" y="596"><tspan font-weight="bold" fill="#222222">Downloads</tspan> get the time they were captured</text>
+        <line x1="700" y1="590" x2="740" y2="590" stroke="#9a0606" stroke-width="2.5"/>
+        <text x="750" y="596">transferred</text>
+        <line x1="870" y1="590" x2="910" y2="590" stroke="#9a9590" stroke-width="2.5" stroke-dasharray="6 5"/>
+        <text x="920" y="596">already there</text>
+    </g>
+</svg>
