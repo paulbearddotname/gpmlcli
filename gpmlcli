@@ -183,7 +183,7 @@ gpmlcli-login ()
             -H 'Content-Type: application/json' \
             -H 'Accept: application/vnd.gopro.jk.oauth-identity+json; version=2.0.0' \
             --data-binary "${LOGIN_REQUEST:?}") ||
-        ! ACCESS_TOKEN=$(jq '.access_token' -r <<<"${LOGIN_RESPONSE:?}") ||
+        ! ACCESS_TOKEN=$(jq '.access_token // empty' -r <<<"${LOGIN_RESPONSE:?}") ||
         [[ ! "${ACCESS_TOKEN?}" ]]
     then
         echo 'Login failed' >&2
@@ -772,7 +772,7 @@ gpmlcli-download-internal ()
 
     DOWNLOAD_RESPONSE=$(curl "${API_CURL_ARGS[@]}" --variable "REMOTE_ID=${REMOTE_ID:?}" --expand-url "${API_BASE_URL:?}/media/{{REMOTE_ID:url}}/download" \
         -H 'Accept: application/vnd.gopro.jk.media+json; version=2.0.0')
-    REMOTE_URL=$(jq '._embedded.variations[] | first(select(.label == "source" or .label == "baked_source")) | [.url] | @tsv' -r <<<"${DOWNLOAD_RESPONSE:?}")
+    REMOTE_URL=$(jq 'first(._embedded.variations[] | select(.label == "source" or .label == "baked_source")) | [.url] | @tsv' -r <<<"${DOWNLOAD_RESPONSE:?}")
     if [[ ! "${REMOTE_URL?}" ]]
     then
         if [[ "${VERBOSE:?}" -eq 0 ]]
@@ -815,6 +815,11 @@ gpmlcli-download ()
                 P=${OPTARG:?}
                 ;;
             C)
+                if [[ ! "${OPTARG?}" ]]
+                then
+                    usage
+                    return 1
+                fi
                 CHANGE_DIRECTORY=${OPTARG:?}
                 ;;
             *)

@@ -47,6 +47,55 @@ gpmlcli [-h] COMMAND [OPTIONS] [ARGUMENTS]
 
 A `SRC` starting with `-` is treated as a relative path, not as an option.
 
+## Usage text
+
+The usage text is exactly this, where `<version>` is the tool's version, as `X.Y.Z`.
+Wherever the tool's name follows `Usage:`, or starts an example's command, it is the name the script was run as, without its directory.
+
+```text
+gpmlcli version <version>
+Copyright (c) 2026 Paul Beard.
+Website: paulbeard.name
+
+gpmlcli is a tool for uploading, and downloading GoPro videos to, and from the GoPro Media Library.
+
+Usage: gpmlcli [-h] COMMAND
+
+Commands:
+ login EMAIL PASSWORD
+ logout
+ list [-t] [-c]
+ find [-c] SRC...
+ rename FROM TO
+ delete NAME...
+ upload   [-v] [-P PARALLEL] SRC...
+ download [-v] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
+
+Options:
+ -h                   show this help
+ -t                   sort by captured at timestamp
+ -c                   align the output in columns
+ -v                   report videos that already exist
+ -P PARALLEL          number of transfers at once
+ -C CHANGE_DIRECTORY  download into this directory
+ EMAIL                account email address
+ PASSWORD             account password
+ SRC                  file or directory to upload or find
+ FROM                 current video name
+ TO                   new video name
+ NAME                 video name
+
+Examples:
+  Upload all missing videos from the Downloads directory, four at a time
+    gpmlcli   upload -P 4    ~/Downloads
+  Upload a particular video, and show the progress meter
+    gpmlcli   upload         GH011234.MP4
+  Download all missing videos to the Downloads directory, four at a time
+    gpmlcli download -P 4 -C ~/Downloads
+  Download a particular video to the current directory
+    gpmlcli download         GH011234.MP4
+```
+
 ## Validation
 
 Each failure prints a message to standard error and exits with a non-zero status, before anything is changed.
@@ -67,6 +116,130 @@ Each failure prints a message to standard error and exits with a non-zero status
 - Every other command sends the saved token and cookies with each request, and saves any cookies the service returns.
 - `logout` deletes `~/.gpmlcli`.
   It does not contact the service, so the token stays valid until it expires.
+
+## GoPro interface
+
+GoPro doesn't publish this interface, so this section records what the tool sends and reads.
+The base address is `https://api.gopro.com`.
+Names in braces, such as `{id}`, are replaced by values, percent-encoded.
+
+### Every request
+
+- The `Authorization: Bearer <token>` header is sent, once there is a session.
+- The saved cookies are sent, and those the service returns are saved, in the Netscape cookie format that `curl` uses.
+- A JSON body is sent with `Content-Type: application/json`.
+- The `Accept` header is `application/vnd.gopro.jk.<type>+json; version=2.0.0`, with the type below.
+- An HTTP status of 400 or above is a failed request.
+
+| Request | Accept type | Used by |
+| --- | --- | --- |
+| `POST /v1/oauth2/token` | `oauth-identity` | `login` |
+| `GET /media/search` | `media` | Reading and searching the library |
+| `PUT /media/{id}` | `media` | `rename`, and the last step of `upload` |
+| `DELETE /media?ids={id}` | `media` | `delete` |
+| `POST /media` | `media` | `upload` |
+| `POST /derivatives` | `derivatives` | `upload` |
+| `PUT /derivatives/{derivative id}` | `derivatives` | `upload` |
+| `POST /user-uploads` | `user-uploads` | `upload` |
+| `GET /user-uploads/{derivative id}` | `user-uploads` | `upload` |
+| `PUT /user-uploads/{derivative id}` | `user-uploads` | `upload` |
+| `GET /media/{id}/download` | `media` | `download` |
+
+Times are sent as `YYYY-MM-DDTHH:MM:SS` followed by the current local UTC offset, such as `2026-01-31T00:00:00+13:00`.
+
+### Signing in
+
+The body of `POST /v1/oauth2/token` is this, with the user's email address and password:
+
+```json
+{
+  "client_id": "CLIENT_ID",
+  "client_secret": "CLIENT_SECRET",
+  "grant_type": "password",
+  "scope": "public me upload live winter_alpha media_library_beta oauth2:merge",
+  "username": "EMAIL",
+  "password": "PASSWORD"
+}
+```
+
+`CLIENT_ID` and `CLIENT_SECRET` identify the app to GoPro, not the user, and are the same for everyone.
+They are the values in `gpmlcli-login`, in the `gpmlcli` script, and are not repeated here, so that they are kept in one place.
+
+The token is `access_token` in the response, and is saved as the whole header line, `Authorization: Bearer <token>`.
+
+### Reading and searching
+
+`GET /media/search` has these query parameters:
+
+| Parameter | Value |
+| --- | --- |
+| `fields` | `camera_model,captured_at,content_title,content_type,created_at,gopro_user_id,gopro_media,filename,file_extension,file_size,height,fov,id,item_count,moments_count,on_public_profile,orientation,play_as,ready_to_edit,ready_to_view,resolution,source_duration,token,type,width,submitted_at,captured_at_timezone` |
+| `order_by` | `id`, when reading the whole library, and left out when searching for a name |
+| `per_page` | `200` |
+| `page` | The page, from 1 |
+
+In the response, `_pages.total_pages` is the number of pages, and `_embedded.media` is the list of videos, with these fields:
+
+| Record field | Response field |
+| --- | --- |
+| `ID` | `id` |
+| `CAPTURED_AT` | `captured_at` |
+| `SIZE` | `file_size` |
+| `NAME` | The first of `content_title`, `filename` and `id` that isn't empty |
+| `TYPE` | `GoPro` if `gopro_media` is true, otherwise `Other` |
+| `READY` | `ready_to_view`, as it is |
+
+A page count that is missing means that there are no more pages.
+Searching for a name reads the same pages and compares each video's name with it: the service isn't given the name.
+
+### Renaming
+
+The body of `PUT /media/{id}` is `{"filename": TO, "content_title": TO}`, with `"captured_at"` too when `TO` starts with a date.
+
+### Uploading
+
+The requests are made in this order.
+`SIZE` is the file's size in bytes, and `EXTENSION` what follows the last `.` in its name, or the whole name when it has no `.`.
+
+1. `POST /media`, whose response's `id` is the video's id:
+
+   ```json
+   {"type": "Video", "on_public_profile": false, "content_source": "web_media_library", "file_extension": "EXTENSION", "filename": "NAME", "content_title": "NAME"}
+   ```
+
+2. `POST /derivatives`, whose response's `id` is the derivative id, for the source file:
+
+   ```json
+   {"type": "Source", "label": "Source", "available": false, "item_count": 1, "camera_positions": "default", "on_public_profile": false, "medium_id": "VIDEO_ID", "file_extension": "EXTENSION"}
+   ```
+
+3. `POST /user-uploads`, whose response's `id` is the upload id:
+
+   ```json
+   {"item_number": 1, "camera_position": "default", "derivative_id": "DERIVATIVE_ID"}
+   ```
+
+4. `GET /user-uploads/{derivative id}`, for each page up to `_pages.total_pages`, with the query parameters `id`, the upload id, `page`, from 1, `per_page=1`, `item_number=1`, `camera_position=default`, `file_size=SIZE` and `part_size=SIZE`.
+   Each item in `_embedded.authorizations` of the response has a `method` and a `url`.
+5. The whole file is sent as the body of a request with each `method` to each `url`.
+   It goes to the storage service, so it carries no token or cookies.
+6. `PUT /user-uploads/{derivative id}`, where the sizes are sent as strings:
+
+   ```json
+   {"item_number": 1, "camera_position": "default", "complete": true, "id": "UPLOAD_ID", "derivative_id": "DERIVATIVE_ID", "file_size": "SIZE", "part_size": "SIZE"}
+   ```
+
+7. `PUT /derivatives/{derivative id}`, with the body `{"available": true}`.
+8. `PUT /media/{id}`, where `COMPLETED` is the time the content finished sending:
+
+   ```json
+   {"revision_number": 0, "upload_completed_at": "COMPLETED", "client_updated_at": "COMPLETED", "captured_at": "CAPTURED"}
+   ```
+
+### Downloading
+
+`_embedded.variations` in the response of `GET /media/{id}/download` is the list of download options, each with a `label` and a `url`.
+The content is fetched from the `url` with no token or cookies.
 
 ## Library records
 
@@ -89,14 +262,14 @@ An empty or absent field is shown as `-`.
 ### list
 
 - Prints one line per video to standard output: `CAPTURED_AT`, `SIZE`, `NAME`, `TYPE`, `READY`.
-- Ordered by name, or with `-t` by captured time and then name.
+- Ordered by name, or with `-t` by captured time and then name, in the order of the user's locale, as `sort` uses it.
 
 ### find
 
 1. The library is read and its records sorted by name.
 2. At the same time, every source is searched recursively for local files.
    Symbolic links are not followed.
-3. When two local files have the same file name, only one is kept.
+3. When two local files have the same file name, only one is kept, and which one isn't specified.
 4. Local files are sorted by file name and joined with the library records on name, keeping every local file whether or not it matches.
 5. One line per local file is printed to standard output:
 
@@ -179,7 +352,7 @@ A requested `NAME` that matches no video is ignored.
 
 ## Output
 
-- Records from `list` and `find` go to standard output, one per line, with tab-separated fields, or aligned with `-c`.
+- Records from `list` and `find` go to standard output, one per line, with tab-separated fields, or aligned with `-c`, as `column -t` does with tabs as the separator.
 - Progress messages, progress meters and errors go to standard error.
 - With `PARALLEL` more than 1, messages from different transfers are interleaved a line at a time.
 
@@ -220,7 +393,7 @@ A requested `NAME` that matches no video is ignored.
 ### Network
 
 - Each library request times out after 60 seconds.
-- Content transfers time out after 60 seconds if they cannot connect, have no overall time limit, and are retried twice.
+- Content transfers time out after 60 seconds if they cannot connect, have no overall time limit, and are retried twice after a temporary failure or a refused connection.
 - A failed library request is an error, and its response body is reported.
 
 ### Security

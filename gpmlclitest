@@ -189,6 +189,48 @@ echo 'Testing with a missing SRC, and a missing CHANGE_DIRECTORY' >&2
 assert -e 1 -o "${T:?}/missing not found" ./gpmlcli find -- "${T:?}/missing"
 assert -e 1 -o "${T:?}/missing not found" ./gpmlcli upload -- "${T:?}/missing"
 assert -e 1 -o 'CHANGE_DIRECTORY not found' ./gpmlcli download -C "${T:?}/missing"
+assert -e 1 -o "${USAGE:?}" ./gpmlcli download -C ''
+
+echo >&2
+echo 'Testing login without a token, and download with two source files, with a stub curl' >&2
+
+# A stub curl: prints the response in $STUB_DIR/response, or with -o, writes the URL, its last argument, to the file
+mkdir -- "${T:?}/bin" "${T:?}/home" "${T:?}/stub"
+cat >"${T:?}/bin/curl" <<'EOD'
+#!/usr/bin/env bash
+
+while [[ $# -gt 1 ]]
+do
+    if [[ "${1?}" == -o ]]
+    then
+        FILE=$2
+    fi
+    shift
+done
+
+if [[ "${FILE-}" ]]
+then
+    echo "${1?}" >"${FILE:?}"
+else
+    cat -- "${STUB_DIR:?}/response"
+fi
+EOD
+chmod -- 755 "${T:?}/bin/curl"
+
+# Run a command with the stub curl, and a home directory of its own, so that the real session is left alone
+stubbed ()
+{
+    env HOME="${T:?}/home" STUB_DIR="${T:?}/stub" PATH="${T:?}/bin:${PATH:?}" "$@"
+}
+
+echo '{}' >"${T:?}/stub/response"
+assert -e 1 -o 'Login failed' stubbed ./gpmlcli login user@example.com password
+assert -e 0 cat -- "${T:?}/home/.gpmlcli/headers.txt"
+
+echo '{"_embedded":{"variations":[{"label":"other","url":"url0"},{"label":"source","url":"url1"},{"label":"baked_source","url":"url2"}]}}' >"${T:?}/stub/response"
+assert -o 'Downloading stub.mp4.
+Downloaded  stub.mp4.' stubbed ./gpmlcli download-internal -C "${T:?}/stub" -- id 2020-01-01T00:00:00Z stub.mp4
+assert -o url1 cat -- "${T:?}/stub/stub.mp4"
 
 echo >&2
 echo 'Testing logout, and login' >&2

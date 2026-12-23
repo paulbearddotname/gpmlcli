@@ -8,6 +8,12 @@ All notable changes to gpmlcli are listed here, newest first.
 
 - `make install` installs the tool and its man page, and `make uninstall` removes them. Set `PREFIX` to install somewhere other than `/usr/local`.
 
+### Fixed
+
+- `login` prints `Login failed` when GoPro returns no access token. It used to succeed, and save a session that didn't work.
+- `download` uses only the first source file of a video that has both a `source` and a `baked_source`. It used to pass both addresses to `curl` as one.
+- `download -C ''` prints the usage text. It used to print an error from bash.
+
 ### Security
 
 - `login` makes `~/.gpmlcli`, which holds the access token, readable only by you, including a session left by an earlier version. It used to follow your umask, which usually let other users on the machine read the token.
