@@ -29,17 +29,18 @@ gpmlcli [-h] COMMAND [OPTIONS] [ARGUMENTS]
 | --- | --- |
 | `login EMAIL PASSWORD` | Sign in and save the session. |
 | `logout` | Remove the session. |
-| `list [-t] [-c]` | List every video in the library. |
-| `find [-c] SRC...` | List local files, and whether the library has a video of the same name. |
+| `list [-t] [-r] [-c]` | List every video in the library. |
+| `find [-r] [-c] SRC...` | List local files, and whether the library has a video of the same name. |
 | `rename FROM TO` | Rename a video. |
 | `delete NAME...` | Delete videos. |
-| `upload [-v] [-P PARALLEL] SRC...` | Upload local files the library doesn't have. |
-| `download [-v] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]` | Download videos the directory doesn't have. |
+| `upload [-v] [-r] [-P PARALLEL] SRC...` | Upload local files the library doesn't have. |
+| `download [-v] [-r] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]` | Download videos the directory doesn't have. |
 
 | Option | Effect |
 | --- | --- |
 | `-h` | Print the usage text to standard error and exit successfully. Accepted before or after the command. |
 | `-t` | Sort by captured time, then name. |
+| `-r` | Reverse the order: of the lines of `list` and `find`, or in which videos are uploaded or downloaded. |
 | `-c` | Align the output in columns instead of separating fields with tabs. |
 | `-v` | Report each video skipped because it already exists, and each requested download that has no source file. |
 | `-P PARALLEL` | Transfer up to this many videos at once. Default 1. |
@@ -64,16 +65,17 @@ Usage: gpmlcli [-h] COMMAND
 Commands:
  login EMAIL PASSWORD
  logout
- list [-t] [-c]
- find [-c] SRC...
+ list [-t] [-r] [-c]
+ find [-r] [-c] SRC...
  rename FROM TO
  delete NAME...
- upload   [-v] [-P PARALLEL] SRC...
- download [-v] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
+ upload   [-v] [-r] [-P PARALLEL] SRC...
+ download [-v] [-r] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
 
 Options:
  -h                   show this help
  -t                   sort by captured at timestamp
+ -r                   reverse the order
  -c                   align the output in columns
  -v                   report videos that already exist
  -P PARALLEL          number of transfers at once
@@ -263,6 +265,7 @@ An empty or absent field is shown as `-`.
 
 - Prints one line per video to standard output: `CAPTURED_AT`, `SIZE`, `NAME`, `TYPE`, `READY`.
 - Ordered by name, or with `-t` by captured time and then name, in the order of the user's locale, as `sort` uses it.
+- With `-r`, the order is reversed.
 
 ### find
 
@@ -271,7 +274,7 @@ An empty or absent field is shown as `-`.
    Symbolic links are not followed.
 3. When two local files have the same file name, only one is kept, and which one isn't specified.
 4. Local files are sorted by file name and joined with the library records on name, keeping every local file whether or not it matches.
-5. One line per local file is printed to standard output:
+5. One line per local file is printed to standard output, in name order, or with `-r` in reverse name order:
 
 | Field | Meaning |
 | --- | --- |
@@ -309,7 +312,7 @@ A name that matches no video is ignored.
 1. The comparison of `find` is made for the sources.
 2. Each local file whose name the library doesn't have is queued.
    With `-v`, each local file whose name it does have is reported as `NAME already exists.`
-3. Queued files are uploaded, up to `PARALLEL` at once, in name order.
+3. Queued files are uploaded, up to `PARALLEL` at once, in name order, or with `-r` in reverse name order.
 
 Each upload:
 
@@ -331,7 +334,7 @@ A progress meter is shown while content is sent, unless `PARALLEL` is more than 
 
 1. The library is read.
 2. Every video is considered, or with `NAME`s only those whose video name equals one of them.
-3. Videos are downloaded into `CHANGE_DIRECTORY`, up to `PARALLEL` at once, in name order.
+3. Videos are downloaded into `CHANGE_DIRECTORY`, up to `PARALLEL` at once, in name order, or with `-r` in reverse name order.
 
 Each download:
 

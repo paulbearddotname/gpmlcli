@@ -34,7 +34,7 @@ usage ()
 
     SCRIPT_NAME=$(basename -- "$0")
 
-    echo "gpmlcli version 1.4.0
+    echo "gpmlcli version 1.5.0
 Copyright (c) 2026 Paul Beard.
 Website: paulbeard.name
 
@@ -45,16 +45,17 @@ Usage: ${SCRIPT_NAME:?} [-h] COMMAND
 Commands:
  login EMAIL PASSWORD
  logout
- list [-t] [-c]
- find [-c] SRC...
+ list [-t] [-r] [-c]
+ find [-r] [-c] SRC...
  rename FROM TO
  delete NAME...
- upload   [-v] [-P PARALLEL] SRC...
- download [-v] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
+ upload   [-v] [-r] [-P PARALLEL] SRC...
+ download [-v] [-r] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
 
 Options:
  -h                   show this help
  -t                   sort by captured at timestamp
+ -r                   reverse the order
  -c                   align the output in columns
  -v                   report videos that already exist
  -P PARALLEL          number of transfers at once
@@ -137,6 +138,8 @@ time-offset ()
 declare -i ID_C=1 CAPTURED_AT_C=2 SIZE_C=3 NAME_C=4 TYPE_C=5 READY_C=6
 # Local records
 declare -i LOCAL_SIZE_C=1 LOCAL_MTIME_C=2 LOCAL_NAME_C=3 LOCAL_PATH_C=4
+# Found records: remote size, local size, mtime, name, path
+declare -i FOUND_NAME_C=4
 
 gpmlcli-login ()
 {
@@ -266,15 +269,19 @@ get-media ()
 gpmlcli-list ()
 {
     local -i COLUMN
-    local OPT SORT
+    local OPT SORT_ARGS SORT_KEYS
 
-    SORT=
+    SORT_ARGS=()
+    SORT_KEYS=(-k "${NAME_C:?},${NAME_C:?}")
     COLUMN=1 #false
-    while getopts htc OPT
+    while getopts htrc OPT
     do
         case "${OPT?}" in
             t)
-                SORT=t
+                SORT_KEYS=(-k "${CAPTURED_AT_C:?},${CAPTURED_AT_C:?}" -k "${NAME_C:?},${NAME_C:?}")
+                ;;
+            r)
+                SORT_ARGS=(-r)
                 ;;
             c)
                 COLUMN=0 #true
@@ -297,15 +304,8 @@ gpmlcli-list ()
 
     get-all-media |
 
-    # Sort by captured at, then name
-    case "${SORT?}" in
-        t)
-            sort -t $'\t' -k "${CAPTURED_AT_C:?},${CAPTURED_AT_C:?}" -k "${NAME_C:?},${NAME_C:?}"
-            ;;
-        *)
-            cat
-            ;;
-    esac |
+    # Sort by name, or by captured at, then name
+    sort "${SORT_ARGS[@]}" -t $'\t' "${SORT_KEYS[@]}" |
 
     # id, captured_at, file_size, name, type, ready -> captured_at, file_size, name, type, ready
     cut -d $'\t' -f "${CAPTURED_AT_C:?},${SIZE_C:?},${NAME_C:?},${TYPE_C:?},${READY_C:?}" |
@@ -320,13 +320,17 @@ gpmlcli-list ()
 
 gpmlcli-find ()
 {
-    local -i COLUMN
+    local -i REVERSE COLUMN
     local OPT SRCS SRC LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
 
+    REVERSE=1 #false
     COLUMN=1 #false
-    while getopts hc OPT
+    while getopts hrc OPT
     do
         case "${OPT?}" in
+            r)
+                REVERSE=0 #true
+                ;;
             c)
                 COLUMN=0 #true
                 ;;
@@ -395,6 +399,14 @@ gpmlcli-find ()
         # Drain the remote records join didn't read, so their writer doesn't get SIGPIPE
         cat >/dev/null <&4
     } 4<&0 |
+
+    # Name order, or reversed
+    if [[ "${REVERSE:?}" -eq 0 ]]
+    then
+        sort -r -t $'\t' -k "${FOUND_NAME_C:?},${FOUND_NAME_C:?}"
+    else
+        cat
+    fi |
 
     if [[ "${COLUMN:?}" -eq 0 ]]
     then
@@ -644,15 +656,19 @@ gpmlcli-upload-internal ()
 gpmlcli-upload ()
 {
     local -i VERBOSE P
-    local OPT SRC UPLOAD_INTERNAL_ARGS REMOTE_SIZE LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
+    local OPT SRC FIND_ARGS UPLOAD_INTERNAL_ARGS REMOTE_SIZE LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
 
     VERBOSE=1 #false
+    FIND_ARGS=()
     P=1
-    while getopts hvP: OPT
+    while getopts hvrP: OPT
     do
         case "${OPT?}" in
             v)
                 VERBOSE=0 #true
+                ;;
+            r)
+                FIND_ARGS=(-r)
                 ;;
             P)
                 if [[ ! "${OPTARG?}" =~ ^[1-9][0-9]*$ ]] # A positive integer
@@ -693,7 +709,7 @@ gpmlcli-upload ()
         UPLOAD_INTERNAL_ARGS=(-n)
     fi
 
-    gpmlcli-find "$@" |
+    gpmlcli-find "${FIND_ARGS[@]}" -- "$@" |
 
     # remote size, local size, mtime, name, path -> missing local records
     while IFS=$'\t' read -r REMOTE_SIZE LOCAL_SIZE LOCAL_MTIME LOCAL_NAME LOCAL_PATH
@@ -794,13 +810,14 @@ gpmlcli-download-internal ()
 
 gpmlcli-download ()
 {
-    local -i VERBOSE P ALL
+    local -i VERBOSE P REVERSE ALL
     local OPT CHANGE_DIRECTORY NAME DOWNLOAD_INTERNAL_ARGS REMOTE_ID REMOTE_CAPTURED_AT REMOTE_NAME
 
     VERBOSE=1 #false
     P=1
     CHANGE_DIRECTORY=.
-    while getopts hvP:C: OPT
+    REVERSE=1 #false
+    while getopts hvrP:C: OPT
     do
         case "${OPT?}" in
             v)
@@ -821,6 +838,9 @@ gpmlcli-download ()
                     return 1
                 fi
                 CHANGE_DIRECTORY=${OPTARG:?}
+                ;;
+            r)
+                REVERSE=0 #true
                 ;;
             *)
                 usage
@@ -855,6 +875,14 @@ gpmlcli-download ()
     fi
 
     get-all-media |
+
+    # Name order, or reversed
+    if [[ "${REVERSE:?}" -eq 0 ]]
+    then
+        sort -r -t $'\t' -k "${NAME_C:?},${NAME_C:?}"
+    else
+        cat
+    fi |
 
     # id, captured_at, file_size, name, type, ready -> id, captured_at, name
     cut -d $'\t' -f "${ID_C:?},${CAPTURED_AT_C:?},${NAME_C:?}" |

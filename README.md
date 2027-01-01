@@ -35,7 +35,7 @@ To remove the tool and its man page, run `sudo make uninstall`.
 
 ```text
 $ gpmlcli -h
-gpmlcli version 1.4.0
+gpmlcli version 1.5.0
 Copyright (c) 2026 Paul Beard.
 Website: paulbeard.name
 
@@ -46,16 +46,17 @@ Usage: gpmlcli [-h] COMMAND
 Commands:
  login EMAIL PASSWORD
  logout
- list [-t] [-c]
- find [-c] SRC...
+ list [-t] [-r] [-c]
+ find [-r] [-c] SRC...
  rename FROM TO
  delete NAME...
- upload   [-v] [-P PARALLEL] SRC...
- download [-v] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
+ upload   [-v] [-r] [-P PARALLEL] SRC...
+ download [-v] [-r] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
 
 Options:
  -h                   show this help
  -t                   sort by captured at timestamp
+ -r                   reverse the order
  -c                   align the output in columns
  -v                   report videos that already exist
  -P PARALLEL          number of transfers at once

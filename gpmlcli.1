@@ -1,4 +1,4 @@
-.TH GPMLCLI 1 2026-12-02 "gpmlcli 1.4.0" "User Commands"
+.TH GPMLCLI 1 2026-12-30 "gpmlcli 1.5.0" "User Commands"
 .SH NAME
 gpmlcli \- upload and download GoPro videos to and from the GoPro Media Library
 .SH SYNOPSIS
@@ -16,10 +16,12 @@ gpmlcli \- upload and download GoPro videos to and from the GoPro Media Library
 .B gpmlcli
 .B list
 .RB [ \-t ]
+.RB [ \-r ]
 .RB [ \-c ]
 .br
 .B gpmlcli
 .B find
+.RB [ \-r ]
 .RB [ \-c ]
 .IR SRC ...
 .br
@@ -34,6 +36,7 @@ gpmlcli \- upload and download GoPro videos to and from the GoPro Media Library
 .B gpmlcli
 .B upload
 .RB [ \-v ]
+.RB [ \-r ]
 .RB [ \-P
 .IR PARALLEL ]
 .IR SRC ...
@@ -41,6 +44,7 @@ gpmlcli \- upload and download GoPro videos to and from the GoPro Media Library
 .B gpmlcli
 .B download
 .RB [ \-v ]
+.RB [ \-r ]
 .RB [ \-P
 .IR PARALLEL ]
 .RB [ \-C
@@ -88,6 +92,9 @@ Show this help.
 .TP
 .B \-t
 Sort by captured at timestamp.
+.TP
+.B \-r
+Reverse the order.
 .TP
 .B \-c
 Align the output in columns.

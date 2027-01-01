@@ -4,12 +4,16 @@ All notable changes to gpmlcli are listed here, newest first.
 
 ## Unreleased
 
+## 1.5.0 - 2026-12-30
+
 ### Added
 
+- `-r` reverses the order of `list` and `find`, and the order in which `upload` and `download` transfer videos.
 - `make install` installs the tool and its man page, and `make uninstall` removes them. Set `PREFIX` to install somewhere other than `/usr/local`.
 
 ### Fixed
 
+- `upload` accepts a `SRC` that starts with `-`. It used to print the usage text, or read the `SRC` as options.
 - `login` prints `Login failed` when GoPro returns no access token. It used to succeed, and save a session that didn't work.
 - `download` uses only the first source file of a video that has both a `source` and a `baked_source`. It used to pass both addresses to `curl` as one.
 - `download -C ''` prints the usage text. It used to print an error from bash.

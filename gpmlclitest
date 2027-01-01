@@ -132,7 +132,7 @@ trap _trap EXIT
 
 GPMLCLI=${PWD:?}/gpmlcli
 
-USAGE='gpmlcli version 1.4.0
+USAGE='gpmlcli version 1.5.0
 Copyright (c) 2026 Paul Beard.
 Website: paulbeard.name
 
@@ -143,16 +143,17 @@ Usage: gpmlcli [-h] COMMAND
 Commands:
  login EMAIL PASSWORD
  logout
- list [-t] [-c]
- find [-c] SRC...
+ list [-t] [-r] [-c]
+ find [-r] [-c] SRC...
  rename FROM TO
  delete NAME...
- upload   [-v] [-P PARALLEL] SRC...
- download [-v] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
+ upload   [-v] [-r] [-P PARALLEL] SRC...
+ download [-v] [-r] [-P PARALLEL] [-C CHANGE_DIRECTORY] [NAME...]
 
 Options:
  -h                   show this help
  -t                   sort by captured at timestamp
+ -r                   reverse the order
  -c                   align the output in columns
  -v                   report videos that already exist
  -P PARALLEL          number of transfers at once
@@ -231,6 +232,72 @@ echo '{"_embedded":{"variations":[{"label":"other","url":"url0"},{"label":"sourc
 assert -o 'Downloading stub.mp4.
 Downloaded  stub.mp4.' stubbed ./gpmlcli download-internal -C "${T:?}/stub" -- id 2020-01-01T00:00:00Z stub.mp4
 assert -o url1 cat -- "${T:?}/stub/stub.mp4"
+
+echo >&2
+echo 'Testing list, find, upload, and download, in reverse order, with a stub curl' >&2
+
+echo '{"_pages":{"total_pages":1},"_embedded":{"media":[{"id":"1","captured_at":"2020-01-03T00:00:00Z","file_size":1,"content_title":"a.mp4","gopro_media":true,"ready_to_view":"ready"},{"id":"2","captured_at":"2020-01-01T00:00:00Z","file_size":2,"content_title":"b.mp4","gopro_media":true,"ready_to_view":"ready"},{"id":"3","captured_at":"2020-01-02T00:00:00Z","file_size":3,"content_title":"c.mp4","gopro_media":true,"ready_to_view":"ready"}],"variations":[{"label":"source","url":"url"}],"authorizations":[]}}' >"${T:?}/stub/response"
+A=2020-01-03T00:00:00Z$'\t'1$'\t'a.mp4$'\t'GoPro$'\t'ready
+B=2020-01-01T00:00:00Z$'\t'2$'\t'b.mp4$'\t'GoPro$'\t'ready
+C=2020-01-02T00:00:00Z$'\t'3$'\t'c.mp4$'\t'GoPro$'\t'ready
+
+assert -o "${A:?}
+${B:?}
+${C:?}" stubbed ./gpmlcli list
+assert -o "${C:?}
+${B:?}
+${A:?}" stubbed ./gpmlcli list -r
+assert -o "${B:?}
+${C:?}
+${A:?}" stubbed ./gpmlcli list -t
+assert -o "${A:?}
+${C:?}
+${B:?}" stubbed ./gpmlcli list -t -r
+
+mkdir -- "${T:?}/src"
+echo '' >"${T:?}/src/a.mp4"
+echo '' >"${T:?}/src/-d.mp4"
+echo '' >"${T:?}/src/e.mp4"
+TZ=UTC touch -t 202001010000 -- "${T:?}/src/a.mp4" "${T:?}/src/-d.mp4" "${T:?}/src/e.mp4"
+FOUND_A=1$'\t'1$'\t'1577836800$'\t'a.mp4$'\t'./a.mp4
+FOUND_D=-$'\t'1$'\t'1577836800$'\t'-d.mp4$'\t'./-d.mp4
+FOUND_E=-$'\t'1$'\t'1577836800$'\t'e.mp4$'\t'./e.mp4
+
+(
+    cd -- "${T:?}/src"
+    assert -o "${FOUND_D:?}
+${FOUND_A:?}
+${FOUND_E:?}" stubbed "${GPMLCLI:?}" find -- -d.mp4 a.mp4 e.mp4
+    assert -o "${FOUND_E:?}
+${FOUND_A:?}
+${FOUND_D:?}" stubbed "${GPMLCLI:?}" find -r -- -d.mp4 a.mp4 e.mp4
+    assert -o 'Uploading -d.mp4.
+Uploaded  -d.mp4.
+Uploading e.mp4.
+Uploaded  e.mp4.' stubbed "${GPMLCLI:?}" upload -- -d.mp4 a.mp4 e.mp4
+    assert -o 'Uploading e.mp4.
+Uploaded  e.mp4.
+Uploading -d.mp4.
+Uploaded  -d.mp4.' stubbed "${GPMLCLI:?}" upload -r -- -d.mp4 a.mp4 e.mp4
+)
+
+mkdir -- "${T:?}/forward" "${T:?}/reverse" "${T:?}/named"
+assert -o 'Downloading a.mp4.
+Downloaded  a.mp4.
+Downloading b.mp4.
+Downloaded  b.mp4.
+Downloading c.mp4.
+Downloaded  c.mp4.' stubbed ./gpmlcli download -C "${T:?}/forward"
+assert -o 'Downloading c.mp4.
+Downloaded  c.mp4.
+Downloading b.mp4.
+Downloaded  b.mp4.
+Downloading a.mp4.
+Downloaded  a.mp4.' stubbed ./gpmlcli download -C "${T:?}/reverse" -r
+assert -o 'Downloading c.mp4.
+Downloaded  c.mp4.
+Downloading a.mp4.
+Downloaded  a.mp4.' stubbed ./gpmlcli download -C "${T:?}/named" -r -- a.mp4 c.mp4
 
 echo >&2
 echo 'Testing logout, and login' >&2
